@@ -39,6 +39,8 @@
 \newcommand{\lean}[1]{\texttt{#1}}
 \newcommand{\rn}[1]{\textup{\textsc{(#1)}}}
 
+\emergencystretch=2em
+
 \title{From Message Passing to Process Calculi:\\
 A Formal Characterisation of Fixed-Depth Graph Neural Networks}
 \author{Working paper draft}
@@ -1218,7 +1220,7 @@ Lemma~\ref{lem:preserved} it is never consumed, since no input is ever pending o
 $o_v$.
 
 \emph{Mechanised:} \lean{network\_terminates}, \lean{progress},
-\lean{network\_deadlock\_free}, \lean{network\_correct}.
+\lean{network\_deadlock\_free},\newline \lean{network\_correct}.
 \end{proof}
 
 \begin{corollary}[Final-boundary correspondence]
@@ -1673,7 +1675,7 @@ Lemma~\ref{lem:rank} it does not come after $g_v^t$. The only entry of the
 table compatible with both is $g_v^t(x).V_v^{t+1}(h_v^{(t)})$.
 
 \emph{Mechanised:} \lean{shape\_step}, \lean{AtAck.lower},
-\lean{AtAck.upper}, \lean{AtAck.pending}, \lean{network\_boundary},
+\lean{AtAck.upper}, \lean{AtAck.pending},\newline \lean{network\_boundary},
 \lean{vok\_step}, \lean{network\_boundary\_syntactic}.
 \end{proof}
 
@@ -1745,7 +1747,7 @@ $o_v$ are visible actions to the environment and are not included.
 \section{Status of Proof Obligations}
 \label{app:status}
 
-The obligations of the first draft of this paper are resolved as follows.
+The proof obligations of the encoding and their status are as follows.
 \begin{enumerate}
   \item \textbf{Complete syntax and semantics:} \emph{done on paper, partly
   mechanised}. The data language, process syntax, labelled transition system,

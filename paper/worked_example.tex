@@ -22,9 +22,11 @@ The data domains are $\mathcal H=\mathcal M=\mathcal A=\mathbb N$ with
 \[
 \iota(x)=x,\qquad
 \mu_t(h,e)=h+e,\qquad
+\phi_t(h,s)=h+s,
+\]
+\[
 \operatorname{AGG}_t(\multiset{m_1,\dots,m_k})=\sum_i m_i
-\ \ (\operatorname{AGG}_t(\varnothing)=0),\qquad
-\phi_t(h,s)=h+s
+\ \ (\operatorname{AGG}_t(\varnothing)=0)
 \]
 for $t\in\{1,2\}$. These functions are total, deterministic and computable,
 and $\operatorname{AGG}$ is defined on multisets, so the assumptions of
@@ -206,8 +208,11 @@ Theorem~\ref{thm:trace}(5) the number of rendezvous of every execution.
   $\mu_t(h_u,h_v,e)$ could not be computed at $u$ in this term.
 
   \item \textbf{The final state is emitted on a free channel.}
-  For $t=L$ the schema is $\operatorname{AckAndContinue}_{v,L}(h')
-  =\overline{q^L_v}\langle *\rangle.\,\overline{o_v}\langle h'\rangle.\Nil$,
+  For $t=L$ the schema is
+  \[
+  \operatorname{AckAndContinue}_{v,L}(h')
+  =\overline{q^L_v}\langle *\rangle.\,\overline{o_v}\langle h'\rangle.\Nil,
+  \]
   where $o_v\notin A$ is a free output channel. Without the output on $o_v$
   the vertex process would terminate and discard $h'$, so the term would never
   hold $H_L$ and the correspondence of Definition~\ref{def:rb} would fail at $t=L$.
