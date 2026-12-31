@@ -230,14 +230,14 @@ theorem exists_step {cs : List Proc} {ch : Chan} {v : Nat} {p : Proc} {k : Nat �
 
 /-! ### The progress invariant -/
 
-def Prog (N : Nat) (cs : List Proc) : Prop :=
+def Prog (G : Graph) (N : Nat) (cs : List Proc) : Prop :=
   Good cs ∧
-  (∀ p ∈ cs, p.Reg ∧ p.isPar = false ∧ p.seq.Pairwise (RL N)) ∧
+  (∀ p ∈ cs, p.Reg ∧ p.isPar = false ∧ p.seq.Pairwise (RL G N)) ∧
   (∀ ch : Chan, ch.internal = true → (ch ∈ cs.flatMap Proc.outs ↔ ch ∈ cs.flatMap Proc.ins)) ∧
   (∀ w, Chan.o w ∉ cs.flatMap Proc.ins)
 
-theorem prog_step {N : Nat} {cs cs' : List Proc} (hp : Prog N cs) (hs : Step cs cs') :
-    Prog N cs' := by
+theorem prog_step {G : Graph} {N : Nat} {cs cs' : List Proc} (hp : Prog G N cs) (hs : Step cs cs') :
+    Prog G N cs' := by
   obtain ⟨hg, hc, hm, ho⟩ := hp
   have hg' := good_step hg hs
   obtain ⟨ch, p1, p2, _⟩ := step_perm hs hg.1
@@ -250,7 +250,7 @@ theorem prog_step {N : Nat} {cs cs' : List Proc} (hp : Prog N cs) (hs : Step cs 
       have hq' := h2.mem_iff.mp hq
       simp only [List.mem_append] at hq'
       have hc1 : ∀ r ∈ (Proc.out ch0 v p :: Proc.inp ch0 k :: rest),
-          r.Reg ∧ r.isPar = false ∧ r.seq.Pairwise (RL N) :=
+          r.Reg ∧ r.isPar = false ∧ r.seq.Pairwise (RL G N) :=
         fun r hr => hc r (h1.mem_iff.mpr hr)
       obtain ⟨hpR, -, hpS⟩ := hc1 (Proc.out ch0 v p) (by simp)
       obtain ⟨hkR, -, hkS⟩ := hc1 (Proc.inp ch0 k) (by simp)
@@ -284,20 +284,20 @@ theorem prog_step {N : Nat} {cs cs' : List Proc} (hp : Prog N cs) (hs : Step cs 
   · intro w h
     exact ho w (p2.mem_iff.mpr (List.mem_cons_of_mem _ h))
 
-theorem prog_steps {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs') (hp : Prog N cs) :
-    Prog N cs' := by
+theorem prog_steps {G : Graph} {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs') (hp : Prog G N cs) :
+    Prog G N cs' := by
   induction hs with
   | refl => exact hp
   | head h _ ih => exact ih (prog_step hp h)
 
 /-! ### Progress -/
 
-theorem progress {N : Nat} {cs : List Proc} (hP : Prog N cs) (hT : Terminal cs) :
+theorem progress {G : Graph} {N : Nat} {cs : List Proc} (hP : Prog G N cs) (hT : Terminal cs) :
     ∀ p ∈ cs, p.seq = [] := by
   obtain ⟨hg, hc, hm, ho⟩ := hP
   have key : ∀ m : Nat, ∀ A ∈ cs, ∀ ch : Chan,
       ((∃ v p, A = Proc.out ch v p ∧ ch.internal = true) ∨ (∃ k, A = Proc.inp ch k)) →
-      ch.rk N = m → False := by
+      ch.rk G N = m → False := by
     intro m
     induction m using Nat.strongRecOn with
     | _ m ih =>
@@ -319,7 +319,7 @@ theorem progress {N : Nat} {cs : List Proc} (hP : Prog N cs) (hT : Terminal cs) 
             rw [hseq] at hBS
             have hlt := (List.pairwise_cons.mp hBS).1 ch hsub
             unfold RL at hlt
-            exact ih (ch'.rk N) (by omega) (Proc.out ch' w k') hB ch'
+            exact ih (ch'.rk G N) (by omega) (Proc.out ch' w k') hB ch'
               (Or.inl ⟨w, k', rfl, hc'⟩) rfl
           · have hk' : ∀ w', ch' = Chan.o w' → k' = Proc.nil := by
               simpa [Proc.Reg] using hBR.1
@@ -339,7 +339,7 @@ theorem progress {N : Nat} {cs : List Proc} (hP : Prog N cs) (hT : Terminal cs) 
             rw [hseq] at hBS
             have hlt := (List.pairwise_cons.mp hBS).1 ch hsub
             unfold RL at hlt
-            exact ih (ch'.rk N) (by omega) (Proc.inp ch' k') hB ch' (Or.inr ⟨k', rfl⟩) rfl
+            exact ih (ch'.rk G N) (by omega) (Proc.inp ch' k') hB ch' (Or.inr ⟨k', rfl⟩) rfl
       · -- head is an input: look for its sender
         by_cases hint : ch.internal = true
         · have hmem : ch ∈ cs.flatMap Proc.ins :=
@@ -361,7 +361,7 @@ theorem progress {N : Nat} {cs : List Proc} (hP : Prog N cs) (hT : Terminal cs) 
                 rw [hseq] at hBS
                 have hlt := (List.pairwise_cons.mp hBS).1 ch hsub
                 unfold RL at hlt
-                exact ih (ch'.rk N) (by omega) (Proc.out ch' w k') hB ch'
+                exact ih (ch'.rk G N) (by omega) (Proc.out ch' w k') hB ch'
                   (Or.inl ⟨w, k', rfl, hc'⟩) rfl
               · have hk' : ∀ w', ch' = Chan.o w' → k' = Proc.nil := by
                   simpa [Proc.Reg] using hBR.1
@@ -377,7 +377,7 @@ theorem progress {N : Nat} {cs : List Proc} (hP : Prog N cs) (hT : Terminal cs) 
             rw [hseq] at hBS
             have hlt := (List.pairwise_cons.mp hBS).1 ch hsub
             unfold RL at hlt
-            exact ih (ch'.rk N) (by omega) (Proc.inp ch' k') hB ch' (Or.inr ⟨k', rfl⟩) rfl
+            exact ih (ch'.rk G N) (by omega) (Proc.inp ch' k') hB ch' (Or.inr ⟨k', rfl⟩) rfl
         · -- an input on `o` cannot occur
           obtain ⟨w, rfl⟩ : ∃ w, ch = Chan.o w := by
             cases ch <;> simp_all [Chan.internal]
@@ -403,7 +403,7 @@ theorem progress {N : Nat} {cs : List Proc} (hP : Prog N cs) (hT : Terminal cs) 
 /-! ### The generated network -/
 
 theorem network_prog (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
-    Prog G.n (network G M L) := by
+    Prog G G.n (network G M L) := by
   refine ⟨network_good G M L hG.toWf, ?_, ?_, ?_⟩
   · intro p hp
     simp only [network, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_singleton] at hp
@@ -412,10 +412,10 @@ theorem network_prog (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ 
       obtain ⟨L', rfl⟩ : ∃ L', L = L' + 1 := ⟨L - 1, by omega⟩
       refine ⟨reg_vert G M _ _ _ _, isPar_vert G M _ _ _ _, ?_⟩
       rw [vert_seq]
-      exact vertSeq_pw G v G.n hv' (hG.sorted v) (fun u hu => (hG.bound v u hu).2) _ _
+      exact vertSeq_pw G v G.n hv' (hG.nodup v) (nbrs_length_le hG.toWf v) _ _
     · obtain ⟨a, b⟩ := e
       have hb := ((mem_edges G a b).mp he)
-      have hbd := (hG.bound a b hb.2).2
+      have hbd := tie_lt hG.toWf hb.2
       refine ⟨reg_relay _ _ _, rfl, ?_⟩
       have hrs : (relay (i + 1) a b).seq = [Chan.c (i + 1) a b, Chan.d (i + 1) a b] := by
         simp [relay, Proc.seq, Chan.internal]

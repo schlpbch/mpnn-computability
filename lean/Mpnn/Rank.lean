@@ -2,17 +2,86 @@ import Mpnn.Invariant
 /-!
 # Ranks: program order is consistent with a global event order
 
-Every internal channel gets a rank `tk * N + tie` (round/kind, then a vertex-id
-tie-break). `Proc.seq` lists the internal channels of a term in program order. For the
-generated network, `seq` is strictly increasing in rank (needs sorted neighbour lists and
-`N = |V|`). This is the static ingredient of the progress (deadlock-freedom) argument.
+Every internal channel gets a rank `tk * N + tie` (round/kind, then a tie-break: the
+position in the relevant neighbour list for message channels, the vertex for control
+channels). `Proc.seq` lists the internal channels of a term in program order. For the
+generated network, `seq` is strictly increasing in rank (needs duplicate-free neighbour
+lists and `N = |V|`; the lists may be in any order). This is the static ingredient of the progress (deadlock-freedom) argument.
 -/
 namespace Mpnn
 
-/-- Simple graph with sorted neighbour lists and a non-empty vertex set. -/
+/-- Simple graph with a non-empty vertex set. Neighbour lists may be in any order. -/
 structure Graph.Wfp (G : Graph) : Prop extends G.Wf where
-  sorted : ∀ v, (G.nbrs v).Pairwise (· < ·)
   pos    : 0 < G.n
+
+/-- Position of `u` in the list `l` (`l.length` if absent). -/
+def lpos : List Nat → Nat → Nat
+  | [],      _ => 0
+  | x :: xs, u => if u = x then 0 else lpos xs u + 1
+
+theorem lpos_lt : ∀ {l : List Nat} {u : Nat}, u ∈ l → lpos l u < l.length
+  | x :: xs, u, h => by
+    simp only [lpos, List.length_cons]
+    by_cases hu : u = x
+    · simp [hu]
+    · simp only [hu, ite_false]
+      have := lpos_lt (l := xs) (u := u) (by simpa [hu] using h)
+      omega
+
+theorem pw_mem_imp {α : Type} {R S : α → α → Prop} :
+    ∀ l : List α, (∀ a ∈ l, ∀ b ∈ l, R a b → S a b) → l.Pairwise R → l.Pairwise S
+  | [], _, _ => List.Pairwise.nil
+  | x :: xs, h, hp => by
+    rw [List.pairwise_cons] at hp ⊢
+    exact ⟨fun b hb => h x (by simp) b (by simp [hb]) (hp.1 b hb),
+      pw_mem_imp xs (fun a ha b hb => h a (by simp [ha]) b (by simp [hb])) hp.2⟩
+
+/-- In a duplicate-free list, positions strictly increase along the list. -/
+theorem lpos_pairwise : ∀ l : List Nat, l.Nodup → l.Pairwise (fun a b => lpos l a < lpos l b)
+  | [], _ => List.Pairwise.nil
+  | x :: xs, h => by
+    rw [List.nodup_cons] at h
+    rw [List.pairwise_cons]
+    refine ⟨?_, ?_⟩
+    · intro b hb
+      have : b ≠ x := fun e => h.1 (e ▸ hb)
+      simp [lpos, this]
+    · refine pw_mem_imp xs ?_ (lpos_pairwise xs h.2)
+      intro a ha b hb hab
+      have h1 : a ≠ x := fun e => h.1 (e ▸ ha)
+      have h2 : b ≠ x := fun e => h.1 (e ▸ hb)
+      simp only [lpos, h1, h2, ite_false]
+      omega
+
+/-- Pigeonhole: a duplicate-free list of numbers below `n` has length at most `n`. -/
+theorem nodup_length_le : ∀ (n : Nat) (l : List Nat), l.Nodup → (∀ x ∈ l, x < n) → l.length ≤ n
+  | 0, l, _, h => by
+    cases l with
+    | nil => simp
+    | cons x xs => exact absurd (h x (by simp)) (by omega)
+  | n + 1, l, hn, h => by
+    by_cases hm : n ∈ l
+    · have h1 := nodup_length_le n (l.erase n) (hn.erase n) (by
+        intro x hx
+        have := (hn.mem_erase_iff).1 hx
+        have := h x this.2
+        omega)
+      rw [List.length_erase_of_mem hm] at h1
+      omega
+    · have h1 := nodup_length_le n l hn (by
+        intro x hx
+        have := h x hx
+        have : x ≠ n := fun e => hm (e ▸ hx)
+        omega)
+      omega
+
+theorem nbrs_length_le {G : Graph} (hG : G.Wf) (v : Nat) : (G.nbrs v).length ≤ G.n :=
+  nodup_length_le _ _ (hG.nodup v) (fun u hu => (hG.bound v u hu).2)
+
+/-- The position of a neighbour in a neighbour list is below `|V|`. -/
+theorem tie_lt {G : Graph} (hG : G.Wf) {v u : Nat} (hu : u ∈ G.nbrs v) :
+    lpos (G.nbrs v) u < G.n :=
+  Nat.lt_of_lt_of_le (lpos_lt hu) (nbrs_length_le hG v)
 
 def Chan.internal : Chan → Bool
   | .o _ => false
@@ -30,24 +99,26 @@ theorem tk_d (t u v : Nat) : (Chan.d t u v).tk = 4 * t + 1 := rfl
 theorem tk_q (t v : Nat) : (Chan.q t v).tk = 4 * t + 2 := rfl
 theorem tk_g (t v : Nat) : (Chan.g t v).tk = 4 * t + 3 := rfl
 
-def Chan.tie : Chan → Nat
-  | .c _ _ b => b
-  | .d _ a _ => a
+/-- Tie-break within a round and kind: for message channels, the position of the sender or
+of the source in the relevant neighbour list; for control channels, the vertex. -/
+def Chan.tie (G : Graph) : Chan → Nat
+  | .c _ a b => lpos (G.nbrs a) b
+  | .d _ a b => lpos (G.nbrs b) a
   | .q _ v   => v
   | .g _ v   => v
   | .o _     => 0
 
-def Chan.rk (N : Nat) (ch : Chan) : Nat := ch.tk * N + ch.tie
+def Chan.rk (G : Graph) (N : Nat) (ch : Chan) : Nat := ch.tk * N + ch.tie G
 
-def RL (N : Nat) (a b : Chan) : Prop := a.rk N < b.rk N
+def RL (G : Graph) (N : Nat) (a b : Chan) : Prop := a.rk G N < b.rk G N
 
-theorem rl_of_tk {N : Nat} {a b : Chan} (h : a.tk < b.tk) (ht : a.tie < N) : RL N a b := by
+theorem rl_of_tk {G : Graph} {N : Nat} {a b : Chan} (h : a.tk < b.tk) (ht : a.tie G < N) : RL G N a b := by
   unfold RL Chan.rk
   have : (a.tk + 1) * N ≤ b.tk * N := Nat.mul_le_mul_right _ h
   rw [Nat.add_mul, Nat.one_mul] at this
   omega
 
-theorem rl_of_tie {N : Nat} {a b : Chan} (h : a.tk = b.tk) (ht : a.tie < b.tie) : RL N a b := by
+theorem rl_of_tie {G : Graph} {N : Nat} {a b : Chan} (h : a.tk = b.tk) (ht : a.tie G < b.tie G) : RL G N a b := by
   unfold RL Chan.rk; rw [h]; omega
 
 /-! ### `seq`: internal channels in program order -/
@@ -159,19 +230,19 @@ theorem qrest_tk (G : Graph) (v k t : Nat) :
       · simp [Chan.tk]
       · have := vertSeq_tk G v k (t + 1) b h; omega
 
-theorem vertSeq_pw (G : Graph) (v N : Nat) (hv : v < N) (hs : (G.nbrs v).Pairwise (· < ·))
-    (hb : ∀ u ∈ G.nbrs v, u < N) : ∀ k t, (vertSeq G k t v).Pairwise (RL N)
+theorem vertSeq_pw (G : Graph) (v N : Nat) (hv : v < N) (hs : (G.nbrs v).Nodup)
+    (hb : (G.nbrs v).length ≤ N) : ∀ k t, (vertSeq G k t v).Pairwise (RL G N)
   | 0, t => by simp [vertSeq]
   | k + 1, t => by
     have ih := vertSeq_pw G v N hv hs hb k (t + 1)
     simp only [vertSeq]
-    have hA : ((G.nbrs v).map (Chan.c t v)).Pairwise (RL N) := by
+    have hA : ((G.nbrs v).map (Chan.c t v)).Pairwise (RL G N) := by
       rw [List.pairwise_map]
-      exact hs.imp (by intro a b h; exact rl_of_tie rfl h)
-    have hB : ((G.nbrs v).map (fun u => Chan.d t u v)).Pairwise (RL N) := by
+      exact (lpos_pairwise _ hs).imp (by intro a b h; exact rl_of_tie rfl h)
+    have hB : ((G.nbrs v).map (fun u => Chan.d t u v)).Pairwise (RL G N) := by
       rw [List.pairwise_map]
-      exact hs.imp (by intro a b h; exact rl_of_tie rfl h)
-    have hQ : (Chan.q t v :: (if k = 0 then [] else Chan.g t v :: vertSeq G k (t + 1) v)).Pairwise (RL N) := by
+      exact (lpos_pairwise _ hs).imp (by intro a b h; exact rl_of_tie rfl h)
+    have hQ : (Chan.q t v :: (if k = 0 then [] else Chan.g t v :: vertSeq G k (t + 1) v)).Pairwise (RL G N) := by
       rw [List.pairwise_cons]
       refine ⟨?_, ?_⟩
       · intro b hb'
@@ -198,22 +269,22 @@ theorem vertSeq_pw (G : Graph) (v N : Nat) (hv : v < N) (hs : (G.nbrs v).Pairwis
       intro a ha b hb'
       obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ha
       have := qrest_tk G v k t b hb'
-      exact rl_of_tk (by simp only [tk_c, tk_d, tk_q, tk_g]; omega) (hb u hu)
+      exact rl_of_tk (by simp only [tk_c, tk_d, tk_q, tk_g]; omega) (Nat.lt_of_lt_of_le (lpos_lt hu) hb)
     · intro a ha b hb'
       obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ha
-      have hu' := hb u hu
+      have hu' := Nat.lt_of_lt_of_le (lpos_lt hu) hb
       rcases List.mem_append.mp hb' with hb' | hb'
       · obtain ⟨u', _, rfl⟩ := List.mem_map.mp hb'
         exact rl_of_tk (by simp [Chan.tk]) hu'
       · have := qrest_tk G v k t b hb'
         exact rl_of_tk (by simp only [tk_c, tk_d, tk_q, tk_g]; omega) hu'
 
-theorem ctrlSeq_pw (G : Graph) : ∀ r t, (ctrlSeq G r t).Pairwise (RL G.n)
+theorem ctrlSeq_pw (G : Graph) : ∀ r t, (ctrlSeq G r t).Pairwise (RL G G.n)
   | 0, t => by simp [ctrlSeq]
   | r + 1, t => by
     simp only [ctrlSeq]
     have hv : ∀ v ∈ G.verts, v < G.n := fun v hv => by simpa [Graph.verts] using hv
-    have hQ : (G.verts.map (Chan.q t)).Pairwise (RL G.n) := by
+    have hQ : (G.verts.map (Chan.q t)).Pairwise (RL G G.n) := by
       rw [List.pairwise_map]
       exact List.pairwise_lt_range.imp (by intro a b h; exact rl_of_tie rfl h)
     rw [List.pairwise_append]

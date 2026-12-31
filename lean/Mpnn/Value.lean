@@ -147,7 +147,7 @@ theorem snd_steps (val : Chan → Nat) {cs cs' : List Proc} (hs : Steps cs cs')
 
 /-! ### Final outputs are never consumed and never invented -/
 
-theorem steps_outs_sub {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs') (hp : Prog N cs) :
+theorem steps_outs_sub {G : Graph} {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs') (hp : Prog G N cs) :
     ∀ z ∈ cs'.flatMap Proc.outs, z ∈ cs.flatMap Proc.outs := by
   induction hs with
   | refl => intro z hz; exact hz
@@ -157,7 +157,7 @@ theorem steps_outs_sub {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs') (hp : 
     obtain ⟨ch, p1, _, _⟩ := step_perm hst hp.1.1
     exact p1.mem_iff.mpr (List.mem_cons_of_mem _ hz')
 
-theorem steps_o_mem {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs') (hp : Prog N cs) (w : Nat)
+theorem steps_o_mem {G : Graph} {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs') (hp : Prog G N cs) (w : Nat)
     (hw : Chan.o w ∈ cs.flatMap Proc.outs) : Chan.o w ∈ cs'.flatMap Proc.outs := by
   induction hs with
   | refl => exact hw

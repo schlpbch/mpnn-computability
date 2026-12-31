@@ -9,3 +9,5 @@ import Mpnn.Progress
 import Mpnn.Value
 import Mpnn.Example
 import Mpnn.Boundary
+import Mpnn.Trace
+import Mpnn.Forms

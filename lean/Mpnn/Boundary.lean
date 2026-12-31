@@ -371,15 +371,15 @@ theorem vertSeq_of_ins (G : Graph) (M : Model) (k t v : Nat) (b : Chan)
 /-- Members of vertex `v`'s static thread: kind, owner and tie bound. -/
 theorem vs_cases (G : Graph) (M : Model) (hG : G.Wf) (k t v : Nat) (hv : v < G.n) (b : Chan)
     (h : b ∈ vertSeq G k t v) (hb : b.internal = true) :
-    b.tie < G.n ∧ ((∃ s u, b = Chan.c s v u) ∨ (∃ s, b = Chan.q s v) ∨
+    b.tie G < G.n ∧ ((∃ s u, b = Chan.c s v u) ∨ (∃ s, b = Chan.q s v) ∨
       (∃ s u, b = Chan.d s u v) ∨ (∃ s, b = Chan.g s v)) := by
   rcases mem_vertSeq_sub G M k t v b h with h | h
   · rcases (mem_vertOuts G v k t b).1 h with ⟨s, u, _, _, hu, rfl⟩ | ⟨s, _, _, rfl⟩ | ⟨rfl, _⟩
-    · exact ⟨(hG.bound v u hu).2, Or.inl ⟨s, u, rfl⟩⟩
+    · exact ⟨tie_lt hG hu, Or.inl ⟨s, u, rfl⟩⟩
     · exact ⟨hv, Or.inr (Or.inl ⟨s, rfl⟩)⟩
     · simp [Chan.internal] at hb
   · rcases (mem_vertIns G v k t b).1 h with ⟨s, u, _, _, hu, rfl⟩ | ⟨s, _, _, rfl⟩
-    · exact ⟨(hG.bound v u hu).2, Or.inr (Or.inr (Or.inl ⟨s, u, rfl⟩))⟩
+    · exact ⟨tie_lt hG hu, Or.inr (Or.inr (Or.inl ⟨s, u, rfl⟩))⟩
     · exact ⟨hv, Or.inr (Or.inr (Or.inr ⟨s, rfl⟩))⟩
 
 theorem flatMap_unique {α β : Type} (f : α → List β) :
@@ -480,7 +480,7 @@ structure AtAck (G : Graph) (L t r : Nat) (c : List Proc) : Prop where
   hrt  : r + t = L
   ht   : 1 ≤ t
   hr   : 1 ≤ r
-  hP   : Prog G.n c
+  hP   : Prog G G.n c
   hS   : ShapeOK G L c
   hsub : ∀ z ∈ c.flatMap Proc.outs, z ∈ netOuts G L
   hO   : ∃ val p, Proc.out (Chan.q t (G.n - 1)) val p ∈ c
@@ -520,12 +520,12 @@ theorem AtAck.lower {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L t r
   have hG := h.hG
   have hzS : z ∈ vertSeq G L 1 w := by rw [← hpre]; exact List.mem_append_right _ hzY
   have htie := (vs_cases G M hG.toWf L 1 w hw z hzS hzi).1
-  have hzq : RL G.n z (Chan.q t w) := rl_of_tk (by rw [tk_q]; exact hzt) htie
+  have hzq : RL G G.n z (Chan.q t w) := rl_of_tk (by rw [tk_q]; exact hzt) htie
   have hqS : Chan.q t w ∈ vertSeq G L 1 w :=
     vertSeq_of_outs G M L 1 w _ ((mem_vertOuts G w L 1 _).2
       (Or.inr (Or.inl ⟨t, h.ht, by have := h.hrt; omega, rfl⟩))) rfl
-  have hpw : (pre ++ l).Pairwise (RL G.n) := by
-    rw [hpre]; exact vertSeq_pw G w G.n hw (hG.sorted w) (fun u hu => (hG.bound w u hu).2) L 1
+  have hpw : (pre ++ l).Pairwise (RL G G.n) := by
+    rw [hpre]; exact vertSeq_pw G w G.n hw (hG.nodup w) (nbrs_length_le hG.toWf w) L 1
   rw [List.pairwise_append] at hpw
   obtain ⟨_, hl, hcross⟩ := hpw
   rw [← hpre, List.mem_append] at hqS
@@ -573,9 +573,9 @@ theorem AtAck.upper {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L t r
     · cases e
     · injection e with _ e2; exact e2.symm
   rw [hww] at hpre
-  have hgz : RL G.n (Chan.g t w) z := rl_of_tk (by rw [tk_g]; exact hzt) hw
-  have hpw : (pre ++ l).Pairwise (RL G.n) := by
-    rw [hpre]; exact vertSeq_pw G w G.n hw (hG.sorted w) (fun u hu => (hG.bound w u hu).2) L 1
+  have hgz : RL G G.n (Chan.g t w) z := rl_of_tk (by rw [tk_g]; exact hzt) hw
+  have hpw : (pre ++ l).Pairwise (RL G G.n) := by
+    rw [hpre]; exact vertSeq_pw G w G.n hw (hG.nodup w) (nbrs_length_le hG.toWf w) L 1
   rw [List.pairwise_append] at hpw
   obtain ⟨_, _, hcross⟩ := hpw
   rw [← hpre, List.mem_append] at hzS
