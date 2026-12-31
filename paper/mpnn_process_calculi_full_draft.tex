@@ -178,7 +178,10 @@ $\mu\mathcal G$, a language for programming graph neural networks, with a
 denotational semantics, an equivalent structural operational semantics, and a
 type-soundness theorem. Geerts et al.~\cite{geerts2022} define the language
 MPLang, whose expressions denote transformers of global feature maps, and
-compare its expressive power with that of MPNNs.
+compare its expressive power with that of MPNNs. Machowczyk and
+Heckel~\cite{machowczyk2023} propose graph rewriting as a semantic foundation
+and realise an MPNN as a graph-rewriting model; they give no concurrent
+semantics and no correctness proof of a protocol.
 \begin{itemize}
   \item \emph{What they have and we do not.} Both are languages in which many
   networks can be written, with compositional semantics; $\mu\mathcal G$ has
@@ -229,10 +232,14 @@ meta-theory of a calculus, whereas ours mechanises, in
 Lean~4~\cite{moura2021}, the correctness of one family of process networks.
 For a fixed instance the same properties could be checked by a model checker
 such as mCRL2~\cite{groote2014}; the mechanised proof covers all well-formed
-graphs, depths, and local functions at once. Verification of MPNNs has
-otherwise meant deciding input--output properties of a trained
-network~\cite{salzer2023}, a question about the function computed, not about
-the protocol that computes it.
+graphs, depths, and local functions at once. MPNNs themselves have been
+formalised in Lean~4, as functions: Yang~\cite{yang2026} mechanises
+Weisfeiler--Leman expressivity results together with the message-passing
+model they concern, and the automatically generated Formal Papers
+collection~\cite{formalpapers2026} contains an MPNN definition and a proof of
+the 1-WL upper bound of Morris et al. Other verification work decides
+input--output properties of a trained network~\cite{salzer2023}. All of these
+concern the function computed, not a protocol that computes it.
 
 \paragraph{What the encoding adds.}
 Table~\ref{tab:positioning} compares the closest work along the dimensions

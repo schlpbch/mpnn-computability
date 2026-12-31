@@ -10,6 +10,7 @@
 
 \usepackage{asc-theme}
 \usepackage{amsmath,amssymb}
+\usepackage{stmaryrd}
 \usepackage{booktabs}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
@@ -151,10 +152,10 @@
 %% ---------------------------------------------------------------
 \begin{frame}{The Innermost Ring: MPNN-$L$-Computable}
   \[
-    h_v^{(t)} := \varphi_t\!\left(h_v^{(t-1)},\; \mathrm{AGG}\{(h_u^{(t-1)}, w(u,v)) : u \in N(v)\}\right),
+    h_v^{(t)} := \varphi_t\!\left(h_v^{(t-1)},\; \mathrm{AGG}_t\{\!\!\{\mu_t(h_u^{(t-1)}, \lambda_E(u,v)) : u \in N(v)\}\!\!\}\right),
     \qquad f(G,v) = h_v^{(L)}
   \]
-  {\footnotesize\muted{$L$ fixed in advance, independent of $|V(G)|$ --- composed exactly $L$ times, no loop.\pcite{2}}}
+  {\footnotesize\muted{$L$ fixed in advance, independent of $|V(G)|$ --- composed exactly $L$ times, no loop. Messages depend on the sender's state and the edge attribute; aggregation is over a multiset.\pcite{2,16}}}
   \vspace{0.2cm}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
@@ -188,8 +189,9 @@
   {\color{ascTeal500}\rule{28pt}{2.4pt}\par}
   \vspace{0.5cm}
   \begin{minipage}{0.75\textwidth}
-    \centering\large\muted{The result so far is the paper's. What follows is this deck's own
-    attempt to place MPNN-$L$ on the process-calculus map.}
+    \centering\large\muted{So far: what a fixed-depth MPNN computes. Next: \emph{how} a round is
+    realised by communicating processes --- an encoding in value-passing CCS with a
+    machine-checked correctness proof\pcite{16}.}
   \end{minipage}
 \end{frame}
 
@@ -204,8 +206,8 @@
       \begin{itemize}
         \small
         \item Channels are static --- fixed at definition time, never created or sent as messages\pcite{10}
-        \item Matches MPNN-$L$ exactly: the graph's topology never changes across the $L$ rounds
-        \item Needs only the standard value-passing extension to carry hidden states as data\pcite{10}
+        \item Matches MPNN-$L$: one channel per directed edge and round, fixed in advance\pcite{16}
+        \item Needs only value passing (VP-CCS) to carry messages and states as data\pcite{10,16}
         \item Boundary: even guarded self-recursion stays decidable --- MPNN-$L$ sits below that too\pcite{12}
       \end{itemize}
     \end{column}
@@ -253,46 +255,6 @@
 
 
 %% ---------------------------------------------------------------
-\begin{frame}{Mapping MPNN-$L$ onto CCS}
-  A chain of $L$ distinct agent definitions plays the role of $L$ rounds.
-  \vspace{0.1cm}
-  \begin{columns}[T]
-    \begin{column}{0.46\textwidth}
-      \footnotesize
-      \begin{tabular}{@{}p{2.5cm}p{3.0cm}@{}}
-      \toprule
-      \textbf{MPNN-$L$} & \textbf{CCS} \\
-      \midrule
-      Vertex & Agent (process constant) \\
-      Edge to neighbor & Port $\mathrm{send}_{v,u}$ \\
-      Hidden state $h$ & Value on a value-passing action \\
-      AGG+UPDATE round & Agent def.\ $R_v^t$ \\
-      Graph topology & Static port set \\
-      \bottomrule
-      \end{tabular}
-    \end{column}
-    \begin{column}{0.5\textwidth}
-      \begin{exampleblock}{}
-        \scriptsize
-        $R_v^t(h) \stackrel{\mathrm{def}}{=} \mathrm{recv}_u^t(x).$\\
-        \hspace*{0.6cm}$\bigl(\mathrm{send}_u^t!h \mid R_v^{t+1}(\varphi(h,x))\bigr)$
-
-        \vspace{0.15cm}
-        $R_v^L(h) \stackrel{\mathrm{def}}{=} \mathrm{out}_v!h.\,\mathbf{0}$
-      \end{exampleblock}
-      \begin{exampleblock}{Caveat}
-        \footnotesize Pure CCS carries no data --- this uses the standard
-        value-passing extension. No channel name is ever sent, only data:
-        exactly the mobility CCS omits and MPNN-$L$ never needs.
-      \end{exampleblock}
-    \end{column}
-  \end{columns}
-  \vspace{0.15cm}
-  {\footnotesize\muted{$R_v^t$ refers only to $R_v^{t+1}$, never back to itself or an earlier round --- the chain is acyclic, so unfolding it always terminates after exactly $L$ steps.}}
-\end{frame}
-
-
-%% ---------------------------------------------------------------
 \begin{frame}{Finite CCS: The Tightest Fragment}
   Not just guarded recursion --- zero agent identifiers, period.
   \vspace{0.25cm}
@@ -319,12 +281,177 @@
   \toprule
   \teal{Finite CCS --- zero agent identifiers} \\
   \footnotesize MPNN-$L$, after inlining: one closed, finite term ---
-  $R_v^0 \to R_v^1 \to \cdots \to R_v^L$ \\
+  $V_v^1 \to V_v^2 \to \cdots \to V_v^L$ \\
   \bottomrule
   \end{tabular}
   \end{center}
   \vspace{0.15cm}
-  {\footnotesize\muted{The named agents were doing a let-binding's job, not recursion's --- acyclic, bounded by the literal constant $L$.}}
+  {\footnotesize\muted{$V_v^t$ refers only to $V_v^{t+1}$: the definitions are acyclic, so neither recursion nor replication is needed. One finite term \emph{per input graph}, not one term for all graphs.}}
+\end{frame}
+
+
+%% ---------------------------------------------------------------
+\begin{frame}{The Encoding: Three Kinds of Processes}
+  Vertices, directed-edge relays, and a round controller are separate processes\pcite{16}.
+  \vspace{0.1cm}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \footnotesize
+      \begin{tabular}{@{}p{2.8cm}p{4.0cm}@{}}
+      \toprule
+      \textbf{MPNN-$L$} & \textbf{VP-CCS} \\
+      \midrule
+      Vertex $v$, round $t$ & Process $V_v^t(h)$ \\
+      Edge $(u,v)$, round $t$ & Relay $c_{u,v}^t(x).\overline{d_{u,v}^t}\langle x\rangle.\mathbf{0}$ \\
+      Round boundary & Controller $\mathrm{Barrier}_t$ \\
+      Message $\mu_t(h_u,\lambda_E)$ & Value on $c_{u,v}^t$, then $d_{u,v}^t$ \\
+      Final state $h_v^{(L)}$ & Output on free channel $o_v$ \\
+      Graph topology & Static, restricted channels \\
+      \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \centering
+      \begin{tikzpicture}[
+        >={Stealth[length=1.6mm]}, scale=0.68, transform shape,
+        proc/.style={draw=ascTeal600, rounded corners=2pt, minimum height=7mm, minimum width=13mm, font=\small},
+        relay/.style={draw=ascSlate400, minimum height=5mm, minimum width=10mm, font=\small},
+        lab/.style={font=\scriptsize, inner sep=1.5pt},
+        ctl/.style={densely dashed}]
+        \node[proc] (u) at (0,0) {$V_u^t$};
+        \node[proc] (v) at (7,0) {$V_v^t$};
+        \node[relay] (ruv) at (3.5,0.75) {$R_{u,v}^t$};
+        \node[relay] (rvu) at (3.5,-0.75) {$R_{v,u}^t$};
+        \node[proc, minimum width=24mm] (b) at (3.5,-2.6) {$\mathrm{Barrier}_t$};
+        \draw[->] (u.north east) -- node[lab, above, sloped] {$c_{u,v}^t$} (ruv.west);
+        \draw[->] (ruv.east) -- node[lab, above, sloped] {$d_{u,v}^t$} (v.north west);
+        \draw[->] (v.south west) -- node[lab, below, sloped] {$c_{v,u}^t$} (rvu.east);
+        \draw[->] (rvu.west) -- node[lab, below, sloped] {$d_{v,u}^t$} (u.south east);
+        \draw[->, ctl] ([xshift=-2mm]u.south) |- node[lab, pos=0.25, left] {$q_u^t$} ([yshift=-1.5mm]b.west);
+        \draw[->, ctl] ([yshift=1.5mm]b.west) -| node[lab, pos=0.75, right] {$g_u^t$} ([xshift=2mm]u.south);
+        \draw[->, ctl] ([xshift=2mm]v.south) |- node[lab, pos=0.25, right] {$q_v^t$} ([yshift=-1.5mm]b.east);
+        \draw[->, ctl] ([yshift=1.5mm]b.east) -| node[lab, pos=0.75, left] {$g_v^t$} ([xshift=-2mm]v.south);
+        \draw[->] (u.north) -- node[lab, left] {$o_u$} ++(0,0.8);
+        \draw[->] (v.north) -- node[lab, right] {$o_v$} ++(0,0.8);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \vspace{0.15cm}
+  {\footnotesize\muted{Solid: message channels. Dashed: acknowledgements $q$ and releases $g$. A relay is a single-use forwarder, not a buffer --- it decouples the sender's rendezvous from the receiver's.}}
+\end{frame}
+
+
+%% ---------------------------------------------------------------
+\begin{frame}{One Round, Built from Individual Rendezvous}
+  The synchronous round is not assumed --- it is enforced by an acknowledgement--release barrier.
+  \vspace{0.1cm}
+  \begin{columns}[T]
+    \begin{column}{0.41\textwidth}
+      \teal{Vertex $v$ in round $t$}
+      \begin{enumerate}
+        \small
+        \item Send $\mu_t(h,\lambda_E)$ to every neighbour's relay
+        \item Receive one message from every neighbour
+        \item Compute $a=\mathrm{AGG}_t(\ldots)$, $h'=\varphi_t(h,a)$
+        \item Acknowledge on $q_v^t$
+        \item $t<L$: wait for release $g_v^t$, continue as $V_v^{t+1}(h')$\\
+              $t=L$: output $h'$ on $o_v$ and stop
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \begin{exampleblock}{}
+        \scriptsize
+        $V_v^t(x) \stackrel{\mathrm{def}}{=}$\\
+        \hspace*{0.5cm}$\overline{c_{v,u_1}^t}\langle\mu_t(x,\lambda_E)\rangle\cdots\overline{c_{v,u_k}^t}\langle\mu_t(x,\lambda_E)\rangle.$\\
+        \hspace*{0.5cm}$d_{u_1,v}^t(y_1)\cdots d_{u_k,v}^t(y_k).$\\
+        \hspace*{0.5cm}$\mathbf{let}\ a=\mathrm{AGG}_t(y_1,\ldots,y_k)\ \mathbf{in}\
+          \mathbf{let}\ h'=\varphi_t(x,a)\ \mathbf{in}$\\
+        \hspace*{0.5cm}$\overline{q_v^t}\langle *\rangle.\,g_v^t(z).\,V_v^{t+1}(h')$
+
+        \vspace{0.15cm}
+        $\mathrm{Barrier}_t = q_{v_1}^t(z_1)\cdots q_{v_n}^t(z_n).
+          \bigl(\,\textstyle\prod_{v}\overline{g_v^t}\langle *\rangle.\mathbf{0}
+          \;\mid\; \mathrm{Barrier}_{t+1}\bigr)$
+
+        \vspace{0.15cm}
+        $\llbracket G,M,L\rrbracket =
+          \bigl(\,\textstyle\prod_v V_v^1(h_v^{(0)}) \mid \prod_{t,(u,v)} R_{u,v}^t \mid \mathrm{Barrier}_1\bigr)\setminus A$
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+  \vspace{0.1cm}
+  {\footnotesize\muted{The controller collects all $n$ acknowledgements, then offers all releases in parallel ($\prod$ is parallel composition). Only the outputs $o_v$ are free; every other channel is restricted.}}
+\end{frame}
+
+
+%% ---------------------------------------------------------------
+\begin{frame}{Main Theorem: Every Schedule Computes the MPNN}
+  For every well-formed instance $(G,M,L)$ and $N=\llbracket G,M,L\rrbracket$\pcite{16}:
+  \vspace{0.1cm}
+  \begin{enumerate}
+    \item \textbf{Termination.} There is no infinite execution from $N$.
+    \item \textbf{Deadlock-freedom.} A terminal configuration has no pending internal
+      communication --- only outputs on the free channels $o_v$.
+    \item \textbf{Correctness.} Every terminal configuration is exactly
+      $\overline{o_v}\langle h_v^{(L)}\rangle.\mathbf{0}$, one for each vertex $v$.
+  \end{enumerate}
+  \vspace{0.15cm}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \teal{Along the way}
+      \begin{itemize}
+        \small
+        \item Every message is delivered exactly once
+        \item No communication crosses a round boundary
+        \item At each round boundary the vertex processes hold exactly $h^{(t)}$
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \teal{What carries over}
+      \begin{itemize}
+        \small
+        \item Radius-$L$ locality transfers to the network's output
+        \item The 1-WL bound\pcite{4,5} applies unchanged
+        \item Expressive power is not changed by the encoding
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.2cm}
+  {\footnotesize\muted{The observable result does not depend on the schedule: interleaving is real, but confluent on the outcome.}}
+\end{frame}
+
+
+%% ---------------------------------------------------------------
+\begin{frame}{Machine-Checked, and What Is Not Claimed}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \teal{Mechanised in Lean~4}
+      \begin{itemize}
+        \small
+        \item Lean 4.37.1, core library only, no \texttt{sorry}
+        \item Arbitrary data types and arbitrary local functions
+        \item Termination, deadlock-freedom, correctness, delivery, round order,
+          intermediate boundaries
+        \item Labelled transition system and observable output
+          (\texttt{network\_yields})
+        \item Locality (\texttt{hid\_local}) and its transfer to the network
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \teal{Limits}
+      \begin{itemize}
+        \small
+        \item No full abstraction or bisimulation-preservation result
+        \item Reliable rendezvous; no loss, failure, or asynchronous channels
+        \item Centralised barrier, not a distributed synchroniser
+        \item One finite term per input graph; generation not formalised
+        \item Sender-state messages only; no readout, no training
+        \item No computability classification is derived
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.25cm}
+  {\footnotesize\muted{Expression syntax, \textbf{let}, process definitions, and structural congruence are evaluated by Lean functions, not embedded. Source: \texttt{github.com/schlpbch/mpnn-computability}, tag \texttt{paper-v1}.}}
 \end{frame}
 
 
@@ -345,23 +472,26 @@
 
 
 %% ---------------------------------------------------------------
-\begin{frame}{A Note on What the Author's Contribution}
+\begin{frame}{Whose Result Is Which}
   \begin{itemize}
-    \item[{\color{ascTeal600}\checkmark}] \textbf{Slides 2--6 follow the paper.}
+    \item[{\color{ascTeal600}\checkmark}] \textbf{Slides 2--6 are reading notes.}
       The recursive-function hierarchy placement, the WL correspondence, and
       the algorithm examples (SSSP, MST, Bellman--Ford, knapsack, PageRank)
       follow the stated framework and results of Wittig et al.\pcite{1},
       drawing on the standard GNN-expressivity literature\pcite{2--9} and the
       classical computability hierarchy\pcite{15}.
-    \item[{\color{ascSlate400}$\circ$}] \textbf{Slides 8--11 are this deck's own synthesis.}
-      Mapping the paper's computability placement onto CCS\pcite{10}, the
-      $\pi$-calculus\pcite{11}, and the $\rho$-calculus\pcite{13}, using the
-      classical decidability results for guarded recursion\pcite{12} and the
-      $\lambda$-calculus benchmark\pcite{14}. This correspondence is
-      \emph{not} asserted by Wittig et al.\ --- treat it as a proposed
-      encoding, \emph{not} a proven adequacy result. No
-      bisimulation-preservation or full-abstraction argument is given for
-      the mapping on slide 10.
+    \item[{\color{ascTeal600}\checkmark}] \textbf{Slides 11--14 are proved.}
+      The encoding into VP-CCS, the main theorem, and the locality transfer
+      are from the companion paper\pcite{16}, with the proofs mechanised in
+      Lean~4. The correspondence holds at round boundaries and for the
+      observable output; no full-abstraction or bisimulation-preservation
+      result is claimed.
+    \item[{\color{ascSlate400}$\circ$}] \textbf{Slides 8--10 and 15 are informal context.}
+      The comparison with the $\pi$-calculus\pcite{11}, the
+      $\rho$-calculus\pcite{13}, and the $\lambda$-calculus\pcite{14}, and the
+      placement below guarded recursion\pcite{12}, use classical results as
+      orientation. The paper makes no claim about the power of unrestricted
+      CCS or the $\pi$-calculus and derives no computability classification.
   \end{itemize}
 \end{frame}
 
@@ -408,6 +538,9 @@
           Theory.} American Journal of Mathematics, 58(2), 1936.
         \item Rogers. \emph{Theory of Recursive Functions and Effective
           Computability.} MIT Press, 1967.
+        \item Schlapbach. \emph{From Message Passing to Process Calculi: A
+          Formal Characterisation of Fixed-Depth Graph Neural Networks.}
+          Manuscript with Lean~4 development, 2026.
       \end{enumerate}
     \end{column}
   \end{columns}
