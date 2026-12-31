@@ -1,32 +1,114 @@
-# What Can MPNNs Compute?
+# MPNN Computability
 
-Reading notes, in the form of a Beamer slide deck, on:
+This repository contains three things:
 
-> Wittig, Vasileiou, Nerem et al., *What Can MPNNs Compute? A Computability
-> Hierarchy for Message-Passing Neural Networks*, ICML 2026
-> ([arXiv:2602.13106](https://arxiv.org/abs/2602.13106))
+1. a paper draft, *From Message Passing to Process Calculi: A Formal
+   Characterisation of Fixed-Depth Graph Neural Networks* (`paper/`);
+2. a Lean 4 mechanisation of the paper's correctness and protocol theorems
+   (`lean/`);
+3. a Beamer slide deck of reading notes on the computability of
+   message-passing neural networks (`mpnn-talk.tex`).
 
-This talk asks a training-independent question: given the fixed-depth,
-loop-free, recursion-free structure of a **message-passing neural network
-(MPNN), what class of functions can it represent** at all? It places the answer
-on the classical recursive-function hierarchy, distinct from learning-theoretic
-questions about whether an MPNN can be *trained* to approximate a target
-algorithm.
+## The paper
 
-The paper hints that a depth-$L$ MPNN's representable functions form a **strict
-class, "MPNN-$L$-computable," nested inside the $L$-local functions**, which
-are in turn **nested inside primitive recursive, total recursive, and partial
-recursive functions**, each containment strict. Because depth is fixed and
-there are no loops or recursion, every MPNN is total by construction — it
-always halts — but that same fixed-depth structure caps its expressivity
-strictly below what unbounded-loop primitive recursive computation can reach. 
+The paper gives fixed-depth message-passing neural networks (MPNNs) an
+operational reading as networks of communicating processes. For a finite graph
+`G`, an MPNN `M` and a depth `L`, it generates a finite process network in a
+restricted value-passing CCS:
 
-The talk walks through this containment hierarchy, what separates each ring
-from the next, and what the result implies about tasks (e.g.\ certain graph
-algorithms requiring unbounded rounds) that no fixed-depth MPNN can represent
-regardless of width, parameter count, or training.
+- one **vertex process** per vertex, which holds the hidden state, sends one
+  message per neighbour, receives one message per neighbour, aggregates and
+  updates;
+- one **relay** per directed edge and round, which forwards a single message;
+- one **controller**, which collects an acknowledgement from every vertex at
+  the end of a round and then releases all vertices into the next round.
 
+Messages depend on the sender's state and the edge attribute. The graph is
+static, and each channel is used for exactly one communication.
+
+The main results, for every finite simple graph with at least one vertex and
+every `L ≥ 1`, and for every schedule of the network:
+
+- **Termination and deadlock-freedom.** There is no infinite execution, and an
+  execution can stop only when no internal communication is pending.
+- **Correctness.** The final configuration offers exactly the MPNN's final
+  state `h_v^(L)` on the output channel of each vertex `v`.
+- **Delivery, phases and barrier.** Every message is delivered exactly once
+  with the value the MPNN prescribes; each vertex completes its sends, then
+  its receives, then its acknowledgement; no communication of round `t+1`
+  happens before all acknowledgements of round `t`.
+- **Round boundaries.** Every execution passes through a configuration in
+  which each vertex process is exactly the round-`t+1` vertex process applied
+  to the MPNN state `h_v^(t)`.
+
+The paper also discusses radius-`L` locality and how the known 1-WL bound on
+MPNN expressive power carries over to the encoding. It does not derive a
+computability classification.
+
+### Building the paper
+
+```bash
+cd paper
+pdflatex mpnn_process_calculi_full_draft
+bibtex   mpnn_process_calculi_full_draft
+pdflatex mpnn_process_calculi_full_draft
+pdflatex mpnn_process_calculi_full_draft
+```
+
+`worked_example.tex` is included by the main file and contains the appendix
+with a three-vertex example.
+
+## The Lean development
+
+The development uses Lean 4.37.1 (pinned in `lean/lean-toolchain`) and no
+external libraries. It contains no `sorry`.
+
+```bash
+cd lean
+lake build
+```
+
+| File (`lean/Mpnn/`) | Content |
+| --- | --- |
+| `Semantics` | graphs, the sender-state MPNN, the reference states `hid` |
+| `Process` | channels, processes, the translation `network`, an executable scheduler |
+| `Step` | the step relation over all schedules |
+| `Chans`, `Matched` | each channel has at most one sender and one receiver, and every send has a receiver |
+| `Invariant` | preservation of channel use under steps; termination |
+| `Rank`, `Progress` | rank order on channels; deadlock-freedom |
+| `Value` | value soundness; correctness of the final outputs |
+| `Boundary` | thread invariant; pending channels at round boundaries |
+| `Trace` | traces: exactly-once delivery, phase order, barrier, communication count |
+| `Forms` | the syntactic form of vertex processes at round boundaries |
+| `Example` | a three-vertex example checked by computation |
+
+The headline theorems are `network_terminates`, `network_deadlock_free`,
+`network_correct`, `trace_perm`, `trace_values`, `round_order`, `trace_length`
+and `network_boundary_syntactic`.
+
+### What is not mechanised
+
+- The mechanised semantics is the rendezvous step relation on the fragment the
+  translation uses (prefix, parallel composition, global restriction). The
+  paper's full labelled transition system, and the proposition relating it to
+  the step relation, are proved on paper only.
+- All data domains are the natural numbers, and the local functions are
+  arbitrary functions on them. Aggregation is applied to the received messages
+  in neighbour-list order.
+- The locality and 1-WL sections of the paper are not mechanised.
+
+## The reading notes
+
+`mpnn-talk.tex` is a Beamer deck, *What Can MPNNs Compute?*, with reading notes
+on the computability of fixed-depth MPNNs, based on Wittig, Vasileiou, Nerem
+et al. (ICML 2026). It asks which functions a fixed-depth MPNN can represent
+at all, independently of training. It needs LuaLaTeX and uses the theme
+`asc-theme.sty` and the fonts in `fonts/`:
+
+```bash
+make
+```
 
 ## Author
 
-Andreas Schlapbach (schlpbch@gmail.com)
+Andreas Schlapbach (<schlpbch@gmail.com>)

@@ -149,7 +149,8 @@ g^1_a(z).V_a^2(3)\ \mid\ g^1_b(z).V_b^2(6)\ \mid\ g^1_c(z).V_c^2(5)\ \mid\
 \]
 where all round-1 relays have reduced to $\Nil$. The states
 $(3,6,5)=H_1$ appear as the arguments of $V_v^2$. This is the
-configuration with $C_1\mathrel{\R}P_1$.
+configuration with $C_1\mathrel{\R}P_1$; that every execution passes through
+it is Theorem~\ref{thm:boundary}.
 
 Round 2 repeats the pattern with $H_1$ as input: the messages are
 $m^{(2)}_{a,b}=3$, $m^{(2)}_{b,a}=6$, $m^{(2)}_{b,c}=6$, $m^{(2)}_{c,b}=5$,
@@ -162,7 +163,8 @@ $3$ releases after round 1 only:
 \[
 2\cdot 11+3=25 = 4mL+2nL-n = 16+12-3 .
 \]
-This is also the number of restricted names in $A$.
+This is also the number of restricted names in $A$, and by
+Theorem~\ref{thm:trace}(5) the number of rendezvous of every execution.
 
 \subsection{Observations}
 
@@ -173,8 +175,8 @@ This is also the number of restricted names in $A$.
   syntactic core of message completeness: exactly-once delivery holds because
   each channel has exactly one sender, one receiver and capacity for one
   value. This is proved for all well-formed instances in
-  Lemma~\ref{lem:use} by a syntactic counting argument on the generated term,
-  not by reasoning about interleavings.
+  Lemma~\ref{lem:use} by a syntactic counting argument on the generated term;
+  the corresponding statement about executions is Theorem~\ref{thm:trace}(1).
 
   \item \textbf{Sends never block.} A vertex performs all its sends before
   any receive, and every relay is initially ready on its $c$-channel. The
@@ -189,7 +191,8 @@ This is also the number of restricted names in $A$.
   from the start but can only be reached from a vertex that has already
   received its round-$t$ release, because the round-$(t+1)$ send is the
   vertex's first action after $g^t_v$. No cross-round confusion is possible
-  because channel names are round-indexed.
+  because channel names are round-indexed. The general statement is
+  Theorem~\ref{thm:trace}(4).
 
   \item \textbf{Receive order is irrelevant to the result.} Vertex $b$
   receives on $d^1_{a,b}$ then $d^1_{c,b}$, binding $(x_1,x_2)=(1,3)$. With the
