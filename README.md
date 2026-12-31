@@ -100,8 +100,13 @@ and `network_boundary_syntactic`.
 ## The reading notes
 
 `mpnn-talk.tex` is a Beamer deck, *What Can MPNNs Compute?*, with reading notes
-on the computability of fixed-depth MPNNs, based on Wittig, Vasileiou, Nerem
-et al. (ICML 2026). It asks which functions a fixed-depth MPNN can represent
+on the computability of fixed-depth MPNNs. It is based on:
+
+> Wittig, Vasileiou, Nerem, Stoll, Geerts, Wang, Morris, *Which Algorithms Can
+> Graph Neural Networks Learn?*, 2026
+> ([arXiv:2602.13106](https://arxiv.org/abs/2602.13106))
+
+The deck asks which functions a fixed-depth MPNN can represent
 at all, independently of training. It needs LuaLaTeX and uses the theme
 `asc-theme.sty` and the fonts in `fonts/`:
 

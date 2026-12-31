@@ -256,15 +256,21 @@ Section~\ref{sec:locality}.
 
 \emph{(b) Formal languages and semantics for graph neural networks.}
 Belenchia et al.~\cite{belenchia2023,belenchia2026} define $\mu\mathcal G$, a
-domain-specific language for programming graph neural networks, with a
-denotational semantics, an equivalent operational semantics, and a type system
-with a soundness theorem. Geerts et al.~\cite{geerts2022} define a language in
-which MPNNs are expressed as transformers of global feature maps and study its
-expressive power. These are the closest existing \emph{formal semantics of
-graph neural networks}. As far as we can tell from the published descriptions,
-they give the meaning of a network as a function on labelled graphs, with a
-message-passing layer as one semantic operation; they do not represent vertices
-as concurrent processes and do not consider schedules.
+domain-specific language for programming graph neural networks. Its
+denotational semantics interprets an expression as a function between
+node-labelling functions~\cite{belenchia2023}; the later
+work~\cite{belenchia2026} adds a structural operational semantics, proves the
+two equivalent, and proves type soundness. Geerts et al.~\cite{geerts2022}
+define the language MPLang, whose expressions denote transformers of global
+feature maps, and compare its expressive power with that of MPNNs. These are
+the closest existing \emph{formal semantics of graph neural networks}. In both,
+the meaning of a network is a function on labelled graphs. The operational
+semantics of $\mu\mathcal G$ rewrites pairs of an expression and a
+node-labelling function, and a whole message-passing layer is a single
+transition; its only nondeterminism is the interleaving of the two branches of
+a parallel composition of expressions. Neither work represents vertices as
+concurrent processes, models individual messages, or considers schedules, and
+neither is mechanised.
 
 \emph{(c) Asynchronous graph neural networks.}
 Faber and Wattenhofer~\cite{faber2024} propose graph neural networks in which
@@ -1376,13 +1382,27 @@ applied with the same functions at every vertex. If 1-WL does not distinguish
 $G_1$ and $G_2$ after $L$ iterations, then the multisets of final vertex states
 $\multiset{h_v^{(L)}\mid v\in V(G_1)}$ and
 $\multiset{h_v^{(L)}\mid v\in V(G_2)}$ are equal. Conversely, if the
-aggregation and update functions are injective, the MPNN distinguishes after
-$L$ rounds exactly the pairs that 1-WL distinguishes after $L$ iterations.
+initialisation $\iota$, the message functions $\mu_t(\cdot,e)$, the aggregation
+functions $\operatorname{AGG}_t$ on finite multisets, and the update functions
+$\phi_t$ are all injective, then these multisets differ whenever 1-WL
+distinguishes $G_1$ and $G_2$ after $L$ iterations.
 \end{theorem}
 
-The theorem is stated in the cited works for graphs without edge attributes;
-with edge attributes the same argument applies to the refinement that also
-records the attribute of the connecting edge. We do not reprove it.
+We do not reprove the theorem, and its form here differs from the statements
+in the cited works as follows. Morris et al.\ state, for a single labelled
+graph and every $t$, that the 1-WL colouring after $t$ iterations refines the
+vertex features after $t$ layers, and that weights exist for which the two are
+equivalent. Xu et al.\ state the bound for graph-level embeddings without a
+round index, and the converse for sufficiently many layers with an injective
+graph-level readout; the round-by-round correspondence between vertex states
+and colours is the content of their proofs. Both treat graphs without edge
+attributes and messages that are the neighbours' states. The form above
+follows by the same induction on $t$: for the first part the states are
+functions of the colours, and for the converse they are injective functions of
+the colours. Xu et al.\ assume a countable feature universe, which is what
+makes injective aggregation functions into a fixed real vector space
+available. With non-constant edge attributes the same argument applies to the
+refinement that also records the attribute of the connecting edge.
 
 This result must be distinguished from the radius-$L$ locality statement.
 Locality says which part of the graph can influence a vertex after $L$
