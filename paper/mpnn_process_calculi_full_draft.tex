@@ -43,7 +43,7 @@
 
 \title{From Message Passing to Process Calculi:\\
 A Formal Characterisation of Fixed-Depth Graph Neural Networks}
-\author{Working paper draft}
+\author{Andreas Schlapbach}
 \date{\today}
 
 \begin{document}
@@ -130,26 +130,20 @@ The contributions are:
   correspondence (Theorems~\ref{thm:trace} and~\ref{thm:boundary});
   \item a mechanisation of items 3 and 4 in Lean~4, for all finite simple
   graphs with at least one vertex and arbitrary data types and local
-  functions (Appendix~\ref{app:lean}; its scope is delimited in
-  Remark~\ref{rem:scope}); and
+  functions; the development is publicly available
+  (Appendix~\ref{app:lean}) and its scope is delimited in
+  Remark~\ref{rem:scope}; and
   \item a discussion of locality and of the transfer of the 1-WL bound to the
   encoding (Section~\ref{sec:locality}).
 \end{enumerate}
 
-The remainder of the paper is organised as follows.
-Section~\ref{sec:related} discusses related work. Section~\ref{sec:prelim}
-introduces the mathematical preliminaries and MPNN model, and
-Section~\ref{sec:opsem} gives its operational semantics.
-Section~\ref{sec:vpccs} defines VP-CCS and Section~\ref{sec:encoding} the
-translation. Section~\ref{sec:correctness} states the correctness,
-termination, deadlock-freedom, and protocol results.
-Section~\ref{sec:locality} treats locality, WL expressivity, and effective
-computability. Section~\ref{sec:discussion} discusses the choice of calculus
-and the limitations, and Section~\ref{sec:conclusion} concludes.
-Appendix~\ref{app:proofs} contains the detailed proofs of the protocol
-theorems,
-Appendix~\ref{app:lean} describes the Lean mechanisation, and
-Appendix~\ref{app:example} works through an example.
+After related work (Section~\ref{sec:related}), Sections~\ref{sec:prelim}
+and~\ref{sec:opsem} define the MPNN model, Section~\ref{sec:vpccs} defines
+VP-CCS, and Section~\ref{sec:encoding} gives the translation.
+Section~\ref{sec:correctness} states the results, Section~\ref{sec:locality}
+treats locality and the 1-WL bound, and Section~\ref{sec:discussion} discusses
+the choice of calculus and the limitations. The appendices contain the
+protocol proofs, a description of the Lean development, and a worked example.
 
 \section{Related Work}
 \label{sec:related}
@@ -178,16 +172,30 @@ what is computed in $L$ rounds, and the source of the locality statement of
 Section~\ref{sec:locality}.
 
 \emph{(b) Formal languages and semantics for graph neural networks.}
-Belenchia et al.~\cite{belenchia2023,belenchia2026} define $\mu\mathcal G$, a
-language for programming graph neural networks, with a denotational semantics,
-an equivalent structural operational semantics, and a type-soundness theorem.
-Geerts et al.~\cite{geerts2022} define the language MPLang, whose expressions
-denote transformers of global feature maps, and compare its expressive power
-with that of MPNNs. In both, the meaning of a network is a function on
-labelled graphs; in the operational semantics of $\mu\mathcal G$ a whole
-message-passing layer is a single transition. Neither represents vertices as
-concurrent processes, models individual messages, or considers schedules, and
-neither is mechanised.
+These are the closest existing formal semantics, and we compare with them
+explicitly. Belenchia et al.~\cite{belenchia2023,belenchia2026} define
+$\mu\mathcal G$, a language for programming graph neural networks, with a
+denotational semantics, an equivalent structural operational semantics, and a
+type-soundness theorem. Geerts et al.~\cite{geerts2022} define the language
+MPLang, whose expressions denote transformers of global feature maps, and
+compare its expressive power with that of MPNNs.
+\begin{itemize}
+  \item \emph{What they have and we do not.} Both are languages in which many
+  networks can be written, with compositional semantics; $\mu\mathcal G$ has
+  fixpoint operators and a type system, and the MPLang results characterise
+  expressive power. We fix one MPNN and give no language, type system, or
+  expressiveness result.
+  \item \emph{What we have and they do not.} In both, the meaning of a network
+  is a function on labelled graphs, and a message-passing layer is one
+  semantic operation; in the operational semantics of $\mu\mathcal G$ it is a
+  single transition on a pair of an expression and a node labelling. Neither
+  represents vertices as concurrent processes, models individual messages, or
+  considers schedules, so questions of deadlock, delivery, and round isolation
+  do not arise there; and neither is mechanised.
+\end{itemize}
+The two lines of work are thus complementary: theirs give the function denoted
+by a network, ours a protocol that computes it and a proof that the protocol
+does so.
 
 \emph{(c) Asynchronous graph neural networks.}
 Faber and Wattenhofer~\cite{faber2024} propose networks in which vertices
@@ -1608,8 +1616,14 @@ already, and the releases and later channels are communicated afterwards.
 \section{Mechanisation in Lean 4}
 \label{app:lean}
 
-The development is in the directory \texttt{lean/} of the repository and is
-checked by \texttt{lake build} with Lean 4.37.1 and no external libraries. It
+The development is publicly available at
+\begin{center}
+\url{https://github.com/schlpbch/mpnn-computability}
+\end{center}
+in the directory \texttt{lean/}; the version described in this paper is the
+one tagged \texttt{paper-v1}. It is checked by running \texttt{lake build} in that
+directory, with Lean 4.37.1 (fixed by the file \texttt{lean-toolchain}) and no
+external libraries. It
 contains no \texttt{sorry}, and the theorems below depend only on the standard
 axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
 
