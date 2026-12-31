@@ -10,6 +10,7 @@
 \usepackage{enumitem}
 \usepackage{booktabs}
 \usepackage{array}
+\usepackage[numbers,sort&compress]{natbib}
 \usepackage[hidelinks]{hyperref}
 
 \geometry{margin=2.6cm}
@@ -77,8 +78,8 @@ CCS; operational semantics; graph neural networks; distributed computation
 
 \section{Introduction}
 
-Message-Passing Neural Networks (MPNNs) provide a general computational
-framework for learning over graph-structured data. By iteratively exchanging
+Message-Passing Neural Networks (MPNNs)~\cite{gilmer2017,scarselli2009} provide
+a general computational framework for learning over graph-structured data. By iteratively exchanging
 information between adjacent vertices, MPNNs construct vertex representations
 that incorporate progressively larger neighbourhoods of the input graph. This
 mechanism underlies applications including molecular property prediction,
@@ -95,7 +96,8 @@ Computability, in contrast, concerns which functions can be represented and
 evaluated by an architecture, independently of whether an appropriate
 parameter configuration can be learned in practice. The expressive power of
 MPNNs has been studied extensively, particularly in relation to graph
-isomorphism and the Weisfeiler--Leman (WL) hierarchy. Their operational
+isomorphism and the Weisfeiler--Leman (WL)
+hierarchy~\cite{xu2019,morris2019,morris2023}. Their operational
 structure also raises questions that are naturally addressed using concepts
 from programming-language semantics and concurrency theory.
 
@@ -113,12 +115,14 @@ not explicitly account for synchronisation, communication events, or process
 termination.
 
 Process calculi offer a formal foundation for describing such systems. In
-particular, the Calculus of Communicating Systems (CCS) provides operators for
+particular, the Calculus of Communicating Systems
+(CCS)~\cite{milner1980,milner1989} provides operators for
 parallel composition, communication, choice, restriction, and synchronisation.
 These concepts make it possible to represent a graph computation as a network
 of interacting processes. Since the MPNN model considered here operates on a
 fixed graph topology, its communication structure does not inherently require
-the dynamic channel mobility provided by the $\pi$-calculus. Instead, a fixed
+the dynamic channel mobility provided by the
+$\pi$-calculus~\cite{milner1992}. Instead, a fixed
 set of communication channels can represent graph edges, while message values
 carry the information exchanged during computation.
 
@@ -194,7 +198,90 @@ termination, and deadlock-freedom results.
 Section~\ref{sec:locality} analyses locality, WL expressivity, and effective
 computability. Section~\ref{sec:discussion} discusses alternative process
 calculi and related computational models, and Section~\ref{sec:conclusion}
-concludes. Appendix~\ref{app:lean} describes the Lean mechanisation.
+concludes. Appendix~\ref{app:lean} describes the Lean mechanisation. Related
+work is discussed next.
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Message-passing neural networks and their expressive power.}
+The MPNN framework of Gilmer et al.~\cite{gilmer2017} abstracts a family of
+graph neural networks, going back to Scarselli et al.~\cite{scarselli2009} and
+including graph convolutional networks~\cite{kipf2017} and
+GraphSAGE~\cite{hamilton2017}, into rounds of message generation, aggregation,
+and update. Xu et al.~\cite{xu2019} and Morris et al.~\cite{morris2019} showed
+that the power of such networks to distinguish graphs is bounded by the
+1-dimensional Weisfeiler--Leman colour refinement
+procedure~\cite{weisfeiler1968}, and that the bound is attained by suitable
+architectures; Morris et al.~\cite{morris2023} survey the resulting line of
+work. Barcel\'o et al.~\cite{barcelo2020} and Grohe~\cite{grohe2021} relate the
+same class to fragments of first-order logic with counting. These results
+characterise \emph{which functions} an MPNN can compute. The present paper
+addresses a different question: \emph{how} a fixed MPNN computation is carried
+out as a communication protocol, and which properties of that protocol can be
+proved. We reuse the 1-WL bound only by transfer (Section~\ref{sec:locality}).
+
+\paragraph{MPNNs as distributed algorithms.}
+The closest prior work views MPNNs through distributed computing.
+Loukas~\cite{loukas2020} relates MPNNs to the LOCAL model of
+Linial~\cite{linial1992} and Peleg~\cite{peleg2000} and derives limits in terms
+of depth and width, and Sato et al.~\cite{sato2019} relate classes of graph
+neural networks to classes of distributed local algorithms. The underlying
+models of anonymous message-passing networks go back to
+Angluin~\cite{angluin1980}; Hella et al.~\cite{hella2015} classify weak variants
+of them and characterise them by modal logics. Xu et al.~\cite{xu2020} argue
+that MPNNs align structurally with dynamic-programming algorithms. In all of
+these, the synchronous round is a primitive of the model. Faber and
+Wattenhofer~\cite{faber2024} drop this assumption and propose graph neural
+networks in which vertices react to individual messages asynchronously; this
+is a different model, with different expressive power, whereas we keep the
+synchronous MPNN function and study its realisation under interleaving. Our encoding instead
+\emph{implements} the round structure by explicit acknowledgement and release
+communications, and proves that the implementation is correct under every
+interleaving. The radius-$L$ locality statement of Section~\ref{sec:locality}
+is the standard locality property of $L$-round algorithms in the LOCAL model.
+
+\paragraph{Synchronisation of rounds.}
+Realising synchronous rounds on top of an interleaving semantics is the problem
+solved by synchronisers~\cite{awerbuch1985,lynch1996}. Our controller is a
+centralised barrier of this kind: it collects one acknowledgement per vertex
+and then releases all vertices. The same barrier discipline underlies the
+supersteps of the bulk-synchronous parallel model~\cite{valiant1990} and of
+vertex-centric graph processing systems such as Pregel~\cite{malewicz2010},
+whose programming model (each vertex receives messages, updates its state, and
+sends messages to its neighbours in every superstep) closely resembles an MPNN
+layer. We do not aim at an efficient synchroniser; the controller is the
+simplest protocol for which the correspondence can be stated and proved.
+
+\paragraph{Process calculi with value passing.}
+CCS is due to Milner~\cite{milner1980,milner1989}, who also treats value
+passing by translation into the pure calculus. Direct semantic theories of
+value-passing processes were developed by Hennessy and
+Ing\'olfsd\'ottir~\cite{hennessy1993} and, in symbolic form, by Hennessy and
+Lin~\cite{hennessy1995}. The $\pi$-calculus~\cite{milner1992} adds mobility of
+channel names, which our static-topology encoding does not need
+(Proposition~\ref{prop:nomobility}). We use only a small fragment (prefix,
+parallel composition, restriction, and early instantiation of received values)
+and do not develop a behavioural equivalence.
+
+\paragraph{Mechanised concurrency theory.}
+Process calculi have been formalised in proof assistants many times; for
+example, Honsell et al.~\cite{honsell2001} formalise the $\pi$-calculus in Coq
+using higher-order abstract syntax, and Bengtson and Parrow~\cite{bengtson2009}
+do so in Isabelle using nominal techniques. Those developments mechanise the
+meta-theory of a calculus. Ours has a narrower aim: it mechanises, in
+Lean~4~\cite{moura2021}, the correctness of one family of process networks,
+and for this purpose represents input binders by functions of the host
+language. For a fixed instance, the same properties could alternatively be
+checked by a model checker for value-passing process algebra such as
+mCRL2~\cite{groote2014}; the mechanised proof covers all well-formed graphs,
+depths, and local functions at once. Formal verification of MPNNs has otherwise
+been studied in the sense of deciding input--output properties of a trained
+network, such as output reachability and robustness, for which S\"alzer and
+Lange~\cite{salzer2023} establish undecidability and decidability results.
+That question concerns the function computed by the network; ours concerns the
+protocol that computes it. We are not aware of prior work that encodes MPNNs
+in a process calculus or mechanises the correctness of such an encoding.
 
 \section{Preliminaries and MPNN Model}
 \label{sec:prelim}
@@ -913,6 +1000,9 @@ B_L(v)=\{u\in V\mid d_G(u,v)\leq L\},
 \]
 rooted at $v$.
 
+The following is the MPNN form of the standard locality property of
+$L$-round distributed algorithms~\cite{linial1992,peleg2000}.
+
 \begin{theorem}[Radius-$L$ locality]
 For the MPNN model defined in Section~\ref{sec:prelim}, the final state $h_v^{(L)}$ depends
 only on the attributed radius-$L$ neighbourhood of $v$.
@@ -945,8 +1035,10 @@ vertices.
 
 For standard MPNNs with permutation-invariant neighbourhood aggregation and
 the usual shared update structure, the distinguishing power is bounded by
-that of the corresponding 1-dimensional Weisfeiler--Leman (1-WL) procedure,
-under the standard assumptions on initial labels and update functions.
+that of the corresponding 1-dimensional Weisfeiler--Leman (1-WL)
+procedure~\cite{weisfeiler1968},
+under the standard assumptions on initial labels and update
+functions~\cite{xu2019,morris2019}.
 
 This result must be distinguished from the radius-$L$ locality statement.
 Locality says which part of the graph can influence a vertex after $L$
@@ -1014,7 +1106,7 @@ derived in this paper.
 
 \subsection{CCS}
 
-CCS is a natural starting point because the communication topology of the
+CCS~\cite{milner1989} is a natural starting point because the communication topology of the
 considered MPNNs is static. A channel can be assigned to each directed graph
 edge and round, and parallel composition can represent the network of vertex
 and relay processes. Restriction can hide internal communication actions.
@@ -1151,6 +1243,9 @@ of MPNNs. More broadly, the approach suggests that process calculi can provide a
 useful language for reasoning about the communication structure,
 synchronisation, and execution properties of graph-based neural computation, and
 that such reasoning can be carried out in a proof assistant.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
 
 \appendix
 \section{Status of Proof Obligations}
