@@ -1,0 +1,215 @@
+% Worked example fragment. Include in the main draft with \input{worked_example}
+% (e.g. after the appendix on proof obligations). Uses macros from the main preamble.
+
+\section{Worked Example: A Path on Three Vertices}
+\label{app:example}
+
+This appendix instantiates the translation of Section~\ref{sec:encoding} on the smallest
+graph that exercises every protocol feature: a vertex of degree one, a
+vertex of degree two, and two rounds (so that one release phase occurs).
+
+\subsection{The instance}
+
+Let $G$ be the path $a - b - c$ with $V=\{a,b,c\}$ and
+$E=\{\{a,b\},\{b,c\}\}$, so $n=3$, $m=2$ and
+$\overrightarrow E=\{(a,b),(b,a),(b,c),(c,b)\}$. Take depth $L=2$.
+
+The data domains are $\mathcal H=\mathcal M=\mathcal A=\mathbb N$ with
+\[
+\lambda_V(a)=1,\quad \lambda_V(b)=2,\quad \lambda_V(c)=3,\qquad
+\lambda_E\equiv 0,
+\]
+\[
+\iota(x)=x,\qquad
+\mu_t(h,e)=h+e,\qquad
+\operatorname{AGG}_t(\multiset{m_1,\dots,m_k})=\sum_i m_i
+\ \ (\operatorname{AGG}_t(\varnothing)=0),\qquad
+\phi_t(h,s)=h+s
+\]
+for $t\in\{1,2\}$. These functions are total, deterministic and computable,
+and $\operatorname{AGG}$ is defined on multisets, so the assumptions of
+Section~\ref{sec:prelim} hold.
+
+\subsection{Reference MPNN execution}
+
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & $a$ & $b$ & $c$ \\
+\midrule
+$h^{(0)}$ & $1$ & $2$ & $3$ \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Round 1: messages $m^{(1)}_{u,v}$}} \\
+ incoming multiset $M^{(1)}_v$ & $\multiset{2}$ & $\multiset{1,3}$ & $\multiset{2}$ \\
+ aggregate $a^{(1)}_v$ & $2$ & $4$ & $2$ \\
+$h^{(1)}$ & $3$ & $6$ & $5$ \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Round 2}} \\
+ incoming multiset $M^{(2)}_v$ & $\multiset{6}$ & $\multiset{3,5}$ & $\multiset{6}$ \\
+ aggregate $a^{(2)}_v$ & $6$ & $8$ & $6$ \\
+$h^{(2)}$ & $9$ & $14$ & $11$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For instance $m^{(1)}_{b,a}=\mu_1(h_b^{(0)},0)=2$ and
+$m^{(1)}_{a,b}=\mu_1(h_a^{(0)},0)=1$, so $M^{(1)}_b=\multiset{1,3}$.
+
+\subsection{The generated network}
+
+\paragraph{Channels.}
+For each directed edge and round there are two channels, giving
+$4\cdot 2\cdot 2=16$ message channels:
+\[
+c^{t}_{a,b},\ c^{t}_{b,a},\ c^{t}_{b,c},\ c^{t}_{c,b}
+\quad\text{and}\quad
+d^{t}_{a,b},\ d^{t}_{b,a},\ d^{t}_{b,c},\ d^{t}_{c,b},
+\qquad t\in\{1,2\}.
+\]
+There are $nL=6$ acknowledgement channels $q^t_v$ and $n(L-1)=3$ release
+channels $g^1_v$. The restriction set $A$ consists of these $25$ names.
+
+\paragraph{Relays.}
+There are $8$ relays $R^{t}_{u,v}=c^t_{u,v}(x).\overline{d^t_{u,v}}\langle x\rangle.\Nil$,
+one per directed edge and round.
+
+\paragraph{Vertices.}
+Fix the neighbour enumerations $N(a)=(b)$, $N(b)=(a,c)$ and $N(c)=(b)$.
+Writing $\overline{\,\cdot\,}$ for output prefixes, the round-1 processes are
+\begin{align*}
+V_a^1(h) &= \overline{c^1_{a,b}}\langle h+0\rangle.\,
+  d^1_{b,a}(x_1).\,
+  \Let s=x_1\ \mathbf{in}\ \Let h'=h+s\ \mathbf{in}\
+  \overline{q^1_a}\langle *\rangle.\, g^1_a(z).\, V_a^2(h'),\\[2pt]
+V_b^1(h) &= \overline{c^1_{b,a}}\langle h+0\rangle.\,
+  \overline{c^1_{b,c}}\langle h+0\rangle.\,
+  d^1_{a,b}(x_1).\, d^1_{c,b}(x_2).\\
+  &\qquad \Let s=x_1+x_2\ \mathbf{in}\ \Let h'=h+s\ \mathbf{in}\
+  \overline{q^1_b}\langle *\rangle.\, g^1_b(z).\, V_b^2(h'),\\[2pt]
+V_c^1(h) &= \overline{c^1_{c,b}}\langle h+0\rangle.\,
+  d^1_{b,c}(x_1).\,
+  \Let s=x_1\ \mathbf{in}\ \Let h'=h+s\ \mathbf{in}\
+  \overline{q^1_c}\langle *\rangle.\, g^1_c(z).\, V_c^2(h').
+\end{align*}
+Here $\Let s=x_1+x_2$ is the instance of $\Let a=\operatorname{AGG}_1(M)$
+for the multiset $M=\multiset{x_1,x_2}$.
+The round-2 processes $V_v^2$ are identical except that all channels carry
+superscript $2$ and the continuation is the final acknowledgement followed by the output on $o_v$
+(see observation~(vi) below).
+
+\paragraph{Controller.}
+With enumeration $(a,b,c)$,
+\begin{align*}
+\operatorname{Barrier}_1 &= q^1_a(y_1).q^1_b(y_2).q^1_c(y_3).K_1,\\
+K_1 &= \overline{g^1_a}\langle *\rangle.\Nil\mid
+       \overline{g^1_b}\langle *\rangle.\Nil\mid
+       \overline{g^1_c}\langle *\rangle.\Nil\ \mid\ \operatorname{Barrier}_2,\\
+\operatorname{Barrier}_2 &= q^2_a(y_1).q^2_b(y_2).q^2_c(y_3).K_2,
+\qquad K_2=\Nil.
+\end{align*}
+
+\paragraph{Whole network.}
+\[
+[\![G,M,2]\!]=
+\bigl(V_a^1(1)\mid V_b^1(2)\mid V_c^1(3)\ \mid\
+\textstyle\prod_{t=1}^{2}\prod_{(u,v)\in\overrightarrow E}R^t_{u,v}\ \mid\
+\operatorname{Barrier}_1\bigr)\setminus A .
+\]
+
+\subsection{Execution of round 1}
+
+All steps below are $\tau$-steps of the restricted network.
+
+\begin{enumerate}[label=\textbf{(\arabic*)}]
+  \item \emph{Sends} (4 rendezvous). $a$ outputs $1$ on $c^1_{a,b}$;
+  $b$ outputs $2$ on $c^1_{b,a}$ and then $2$ on $c^1_{b,c}$; $c$ outputs $3$
+  on $c^1_{c,b}$. Each is matched by the input prefix of the relay
+  $R^1_{u,v}$, which is available from the start. No send waits for any
+  receiver.
+  \item \emph{Forwards} (4 rendezvous). Each relay now holds a value and
+  outputs it on its $d$-channel:
+  $a$ receives $2$ (from $d^1_{b,a}$), $b$ receives $1$ and $3$ (from
+  $d^1_{a,b}$, $d^1_{c,b}$), $c$ receives $2$.
+  \item \emph{Local evaluation} ($2$ silent steps per vertex, not counted as
+  rendezvous). $a$: $s=2$, $h'=3$; $b$: $s=4$, $h'=6$; $c$: $s=2$, $h'=5$.
+  \item \emph{Acknowledgements} (3 rendezvous). The controller consumes
+  $q^1_a,q^1_b,q^1_c$ in this order. A vertex that is ready earlier simply
+  waits on its output prefix; no other vertex depends on it.
+  \item \emph{Release} (3 rendezvous). After the barrier, $K_1$ releases all
+  three vertices independently.
+\end{enumerate}
+
+\paragraph{The round boundary.}
+Between steps (4) and (5) the network is, up to structural congruence,
+\[
+\bigl(\,
+g^1_a(z).V_a^2(3)\ \mid\ g^1_b(z).V_b^2(6)\ \mid\ g^1_c(z).V_c^2(5)\ \mid\
+\textstyle\prod_{(u,v)}R^2_{u,v}\ \mid\ K_1
+\,\bigr)\setminus A,
+\]
+where all round-1 relays have reduced to $\Nil$. The states
+$(3,6,5)=H_1$ appear as the arguments of $V_v^2$. This is the
+configuration with $C_1\mathrel{\R}P_1$.
+
+Round 2 repeats the pattern with $H_1$ as input: the messages are
+$m^{(2)}_{a,b}=3$, $m^{(2)}_{b,a}=6$, $m^{(2)}_{b,c}=6$, $m^{(2)}_{c,b}=5$,
+and the local evaluations yield $(9,14,11)=H_2$, matching the table above.
+
+\subsection{Counts}
+
+The rendezvous per round are $4$ (sends) $+\,4$ (forwards) $+\,3$ (acks), plus
+$3$ releases after round 1 only:
+\[
+2\cdot 11+3=25 = 4mL+2nL-n = 16+12-3 .
+\]
+This is also the number of restricted names in $A$.
+
+\subsection{Observations}
+
+\begin{enumerate}[label=(\roman*)]
+  \item \textbf{Each channel is used exactly once.} Every name in $A$ occurs
+  in exactly one output prefix and exactly one input prefix of the whole
+  term, so every channel supports exactly one rendezvous. This is the
+  syntactic core of message completeness: exactly-once delivery holds because
+  each channel has exactly one sender, one receiver and capacity for one
+  value. This is proved for all well-formed instances in
+  Lemma~\ref{lem:use} by a syntactic counting argument on the generated term,
+  not by reasoning about interleavings.
+
+  \item \textbf{Sends never block.} A vertex performs all its sends before
+  any receive, and every relay is initially ready on its $c$-channel. The
+  relay $R^t_{u,v}$ acts as a one-place buffer, so sending completes without
+  the receiver being ready. Receives then find their relay either already
+  holding a value or about to hold one. In this example there is no
+  wait cycle. This argument does not use the graph shape; the general statement
+  is Theorem~\ref{thm:main}(2), proved by a rank argument
+  (Lemma~\ref{lem:rank}).
+
+  \item \textbf{Round isolation is automatic.} Round-$(t+1)$ relays exist
+  from the start but can only be reached from a vertex that has already
+  received its round-$t$ release, because the round-$(t+1)$ send is the
+  vertex's first action after $g^t_v$. No cross-round confusion is possible
+  because channel names are round-indexed.
+
+  \item \textbf{Receive order is irrelevant to the result.} Vertex $b$
+  receives on $d^1_{a,b}$ then $d^1_{c,b}$, binding $(x_1,x_2)=(1,3)$. With the
+  enumeration $(c,a)$ it would bind $(3,1)$. Both give $M=\multiset{1,3}$ and
+  the same aggregate $4$, which is the content of the requirement that
+  $\operatorname{AGG}$ be defined on multisets.
+
+  \item \textbf{The sender-state restriction is visible in the term.} The
+  output expression $h+0$ mentions only the sender's own state $h$, so a relay
+  can forward it unchanged. A receiver-dependent message function
+  $\mu_t(h_u,h_v,e)$ could not be computed at $u$ in this term.
+
+  \item \textbf{The final state is emitted on a free channel.}
+  For $t=L$ the schema is $\operatorname{AckAndContinue}_{v,L}(h')
+  =\overline{q^L_v}\langle *\rangle.\,\overline{o_v}\langle h'\rangle.\Nil$,
+  where $o_v\notin A$ is a free output channel. Without the output on $o_v$
+  the vertex process would terminate and discard $h'$, so the term would never
+  hold $H_L$ and the correspondence of Definition~\ref{def:rb} would fail at $t=L$.
+  In the example, the final network performs the visible actions
+  $\overline{o_a}\langle 9\rangle$, $\overline{o_b}\langle 14\rangle$ and
+  $\overline{o_c}\langle 11\rangle$, which is exactly $H_2$. These $n$ visible
+  actions are not counted in the $25$ internal rendezvous.
+\end{enumerate}

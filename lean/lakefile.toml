@@ -1,0 +1,5 @@
+name = "mpnn"
+defaultTargets = ["Mpnn"]
+
+[[lean_lib]]
+name = "Mpnn"
