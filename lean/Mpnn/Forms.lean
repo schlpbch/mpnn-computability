@@ -8,61 +8,63 @@ every step. At round boundary `t` the residual of vertex `v` is literally
 -/
 namespace Mpnn
 
+variable {XV XE H Msg A : Type}
+
 /-- Continuation of vertex `v` after the receives of round `t`; `k` rounds remain afterwards. -/
-def vK (G : Graph) (M : Model) (k t v h : Nat) : List Nat → Proc := fun msgs =>
+def vK (G : Graph XV XE) (M : Model XV XE H Msg A) (k t v : Nat) (h : H) : List Msg → (Proc H Msg) := fun msgs =>
   let h' := M.φ t h (M.agg t msgs)
   if k = 0 then
-    .out (.q t v) 0 (.out (.o v) h' .nil)
+    .out (.q t v) .unit (.out (.o v) (.st h') .nil)
   else
-    .out (.q t v) 0 (.inp (.g t v) fun _ => vert G M k (t + 1) v h')
+    .out (.q t v) .unit (.inp (.g t v) fun _ => vert G M k (t + 1) v h')
 
 /-- The receive phase of round `s+1` of vertex `v`. -/
-def vrest (G : Graph) (M : Model) (k s v : Nat) : Proc :=
+def vrest (G : Graph XV XE) (M : Model XV XE H Msg A) (k s v : Nat) : (Proc H Msg) :=
   recvAll (s + 1) v (G.nbrs v) [] (vK G M k (s + 1) v (hid G M s v))
 
 /-- The value vertex `v` receives from `u` in round `s+1`. -/
-def dval (G : Graph) (M : Model) (L s v : Nat) (u : Nat) : Nat :=
-  valOf G M L (Chan.d (s + 1) u v)
+def dval (G : Graph XV XE) (M : Model XV XE H Msg A) (_L s v : Nat) (u : Nat) : Msg :=
+  M.μ (s + 1) (hid G M s u) (G.eattr u v)
 
-theorem vert_succ (G : Graph) (M : Model) (k s v : Nat) :
+theorem vert_succ (G : Graph XV XE) (M : Model XV XE H Msg A) (k s v : Nat) :
     vert G M (k + 1) (s + 1) v (hid G M s v)
       = sendAll G M (s + 1) v (hid G M s v) (G.nbrs v) (vrest G M k s v) := rfl
 
-theorem vK_done (G : Graph) (M : Model) (L k s v : Nat) :
+theorem vK_done (G : Graph XV XE) (M : Model XV XE H Msg A) (L k s v : Nat) :
     vK G M k (s + 1) v (hid G M s v) ((G.nbrs v).map (dval G M L s v)) =
-      if k = 0 then Proc.out (Chan.q (s + 1) v) 0 (Proc.out (Chan.o v) (hid G M (s + 1) v) Proc.nil)
-      else Proc.out (Chan.q (s + 1) v) 0
+      if k = 0 then Proc.out (Chan.q (s + 1) v) .unit (Proc.out (Chan.o v) (.st (hid G M (s + 1) v)) Proc.nil)
+      else Proc.out (Chan.q (s + 1) v) .unit
         (Proc.inp (Chan.g (s + 1) v) fun _ => vert G M k (s + 2) v (hid G M (s + 1) v)) := by
   have e : dval G M L s v = fun u => M.μ (s + 1) (hid G M s u) (G.eattr u v) := by
-    funext u; simp [dval, valOf]
+    funext u; rfl
   by_cases hk : k = 0 <;> simp [vK, hk, e, hid]
 
 /-- All residuals of vertex `v`'s process. -/
-inductive VForm (G : Graph) (M : Model) (L v : Nat) : Proc → Prop
+inductive VForm (G : Graph XV XE) (M : Model XV XE H Msg A) (L v : Nat) : (Proc H Msg) → Prop
   | send (k s : Nat) (pre : List Nat) (u : Nat) (us : List Nat) :
       s + 1 + k = L → pre ++ u :: us = G.nbrs v →
-      VForm G M L v (Proc.out (Chan.c (s + 1) v u) (M.μ (s + 1) (hid G M s v) (G.eattr v u))
+      VForm G M L v (Proc.out (Chan.c (s + 1) v u) (.msg (M.μ (s + 1) (hid G M s v) (G.eattr v u)))
         (sendAll G M (s + 1) v (hid G M s v) us (vrest G M k s v)))
   | recv (k s : Nat) (pre : List Nat) (u : Nat) (us : List Nat) :
       s + 1 + k = L → pre ++ u :: us = G.nbrs v →
       VForm G M L v (Proc.inp (Chan.d (s + 1) u v) fun x =>
-        recvAll (s + 1) v us (pre.map (dval G M L s v) ++ [x]) (vK G M k (s + 1) v (hid G M s v)))
+        recvAll (s + 1) v us (pre.map (dval G M L s v) ++ x.getMsg.toList) (vK G M k (s + 1) v (hid G M s v)))
   | ackLast (s : Nat) : s + 1 = L →
-      VForm G M L v (Proc.out (Chan.q (s + 1) v) 0
-        (Proc.out (Chan.o v) (hid G M (s + 1) v) Proc.nil))
+      VForm G M L v (Proc.out (Chan.q (s + 1) v) .unit
+        (Proc.out (Chan.o v) (.st (hid G M (s + 1) v)) Proc.nil))
   | ack (k s : Nat) : s + 1 + k = L → k ≠ 0 →
-      VForm G M L v (Proc.out (Chan.q (s + 1) v) 0
+      VForm G M L v (Proc.out (Chan.q (s + 1) v) .unit
         (Proc.inp (Chan.g (s + 1) v) fun _ => vert G M k (s + 2) v (hid G M (s + 1) v)))
   | wait (k s : Nat) : s + 1 + k = L → k ≠ 0 →
       VForm G M L v (Proc.inp (Chan.g (s + 1) v) fun _ =>
         vert G M k (s + 2) v (hid G M (s + 1) v))
-  | fin : VForm G M L v (Proc.out (Chan.o v) (hid G M L v) Proc.nil)
+  | fin : VForm G M L v (Proc.out (Chan.o v) (.st (hid G M L v)) Proc.nil)
 
-theorem vform_flat {G : Graph} {M : Model} {L v : Nat} {p : Proc} (h : VForm G M L v p) :
+theorem vform_flat {G : Graph XV XE} {M : Model XV XE H Msg A} {L v : Nat} {p : (Proc H Msg)} (h : VForm G M L v p) :
     flat p = [p] := by
   cases h <;> rfl
 
-theorem recv_table (G : Graph) (M : Model) (L v k s : Nat) (hk : s + 1 + k = L) :
+theorem recv_table (G : Graph XV XE) (M : Model XV XE H Msg A) (L v k s : Nat) (hk : s + 1 + k = L) :
     ∀ (us pre : List Nat), pre ++ us = G.nbrs v →
       VForm G M L v (recvAll (s + 1) v us (pre.map (dval G M L s v))
         (vK G M k (s + 1) v (hid G M s v)))
@@ -76,7 +78,7 @@ theorem recv_table (G : Graph) (M : Model) (L v k s : Nat) (hk : s + 1 + k = L) 
   | u :: us, pre, h => by
     simp only [recvAll]; exact VForm.recv k s pre u us hk h
 
-theorem send_table (G : Graph) (M : Model) (L v k s : Nat) (hk : s + 1 + k = L) :
+theorem send_table (G : Graph XV XE) (M : Model XV XE H Msg A) (L v k s : Nat) (hk : s + 1 + k = L) :
     ∀ (us pre : List Nat), pre ++ us = G.nbrs v →
       VForm G M L v (sendAll G M (s + 1) v (hid G M s v) us (vrest G M k s v))
   | [], pre, _ => by
@@ -85,21 +87,21 @@ theorem send_table (G : Graph) (M : Model) (L v k s : Nat) (hk : s + 1 + k = L) 
   | u :: us, pre, h => by
     simp only [sendAll]; exact VForm.send k s pre u us hk h
 
-theorem vert_table (G : Graph) (M : Model) (L v k s : Nat) (hk : s + 1 + k = L) :
+theorem vert_table (G : Graph XV XE) (M : Model XV XE H Msg A) (L v k s : Nat) (hk : s + 1 + k = L) :
     VForm G M L v (vert G M (k + 1) (s + 1) v (hid G M s v)) := by
   rw [vert_succ]; exact send_table G M L v k s hk (G.nbrs v) [] (by simp)
 
 /-- Residuals that do not belong to a vertex. -/
-def NonV (G : Graph) (L : Nat) (p : Proc) : Prop :=
-  (∃ r t j, p = CF G r t j ∧ r + t = L ∧ 1 ≤ t ∧ j < G.n) ∨
-  (∃ t v, p = Proc.out (Chan.g t v) 0 Proc.nil ∧ 1 ≤ t ∧ t < L ∧ v < G.n) ∨
-  (∃ t u v, p = relay t u v) ∨
+def NonV (G : Graph XV XE) (L : Nat) (p : (Proc H Msg)) : Prop :=
+  (∃ r t j, p = CF (H := H) (Msg := Msg) G r t j ∧ r + t = L ∧ 1 ≤ t ∧ j < G.n) ∨
+  (∃ t v, p = Proc.out (Chan.g t v) .unit Proc.nil ∧ 1 ≤ t ∧ t < L ∧ v < G.n) ∨
+  (∃ t u v, p = relay (H := H) (Msg := Msg) t u v) ∨
   (∃ t u v x, p = Proc.out (Chan.d t u v) x Proc.nil)
 
-def VOK (G : Graph) (M : Model) (L : Nat) (cs : List Proc) : Prop :=
+def VOK (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (cs : List (Proc H Msg)) : Prop :=
   ∀ p ∈ cs, NonV G L p ∨ ∃ v, VForm G M L v p
 
-theorem network_vok (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
+theorem network_vok (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
     VOK G M L (network G M L) := by
   intro p hp
   simp only [network, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_singleton] at hp
@@ -111,7 +113,7 @@ theorem network_vok (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L
     rw [ctrl_succ]
     exact Or.inl (Or.inl ⟨r, 1, 0, rfl, by omega, Nat.le_refl _, hG.pos⟩)
 
-theorem vok_step (G : Graph) (M : Model) (L : Nat) (hn : 0 < G.n) {cs cs' : List Proc}
+theorem vok_step (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hn : 0 < G.n) {cs cs' : List (Proc H Msg)}
     (hsnd : ∀ p ∈ cs, p.Snd (valOf G M L)) (hs : VOK G M L cs) (st : Step cs cs') :
     VOK G M L cs' := by
   cases st with
@@ -174,9 +176,11 @@ theorem vok_step (G : Graph) (M : Model) (L : Nat) (hn : 0 < G.n) {cs cs' : List
       · have key : VForm G M L w (k v) := by
           cases hV with
           | recv k' s pre u us hk' hpre =>
-            have e : pre.map (dval G M L s w) ++ [v] = (pre ++ [u]).map (dval G M L s w) := by
-              rw [hval]; simp [dval]
-            show VForm G M L w (recvAll (s + 1) w us (pre.map (dval G M L s w) ++ [v]) _)
+            have e : pre.map (dval G M L s w) ++ v.getMsg.toList
+                = (pre ++ [u]).map (dval G M L s w) := by
+              rw [hval]; simp [dval, valOf, Val.getMsg]
+            show VForm G M L w
+              (recvAll (s + 1) w us (pre.map (dval G M L s w) ++ v.getMsg.toList) _)
             rw [e]
             exact recv_table G M L w k' s hk' us (pre ++ [u]) (by simp [← hpre])
           | wait k' s hk' hk0 =>
@@ -186,7 +190,7 @@ theorem vok_step (G : Graph) (M : Model) (L : Nat) (hn : 0 < G.n) {cs cs' : List
         simp at hk; subst hk
         exact Or.inr ⟨w, key⟩
 
-theorem vok_steps (G : Graph) (M : Model) (L : Nat) (hn : 0 < G.n) {cs cs' : List Proc}
+theorem vok_steps (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hn : 0 < G.n) {cs cs' : List (Proc H Msg)}
     (st : Steps cs cs') (hsnd : ∀ p ∈ cs, p.Snd (valOf G M L)) (hs : VOK G M L cs) :
     VOK G M L cs' := by
   induction st with
@@ -195,7 +199,7 @@ theorem vok_steps (G : Graph) (M : Model) (L : Nat) (hn : 0 < G.n) {cs cs' : Lis
 
 /-! ### The syntactic round boundary -/
 
-theorem tk_le_of_rl {G : Graph} {N : Nat} {a b : Chan} (h : RL G N a b) (hb : b.tie G < N) : a.tk ≤ b.tk := by
+theorem tk_le_of_rl {G : Graph XV XE} {N : Nat} {a b : Chan} (h : RL G N a b) (hb : b.tie G < N) : a.tk ≤ b.tk := by
   apply Classical.byContradiction
   intro hn
   have h1 : (b.tk + 1) * N ≤ a.tk * N := Nat.mul_le_mul_right N (by omega)
@@ -205,7 +209,7 @@ theorem tk_le_of_rl {G : Graph} {N : Nat} {a b : Chan} (h : RL G N a b) (hb : b.
 
 /-- If a rank-ordered component with head channel `ch` still contains `g t v`, then `ch` is that
 release or has no larger round/kind key. -/
-theorem head_bound {G : Graph} {N : Nat} {Y : Proc} {ch : Chan} {rest : List Chan} {t v : Nat}
+theorem head_bound {G : Graph XV XE} {N : Nat} {Y : (Proc H Msg)} {ch : Chan} {rest : List Chan} {t v : Nat}
     (hs : Y.seq.Pairwise (RL G N)) (hseq : Y.seq = ch :: rest) (hv : v < N)
     (hm : Chan.g t v ∈ Y.seq) : ch = Chan.g t v ∨ (Chan.g t v ∈ rest ∧ ch.tk ≤ 4 * t + 3) := by
   rw [hseq] at hs hm
@@ -218,8 +222,8 @@ theorem head_bound {G : Graph} {N : Nat} {Y : Proc} {ch : Chan} {rest : List Cha
 passes through a configuration in which the pending internal channels are exactly the
 releases of round `t` and the channels of later rounds, and in which the process of every
 vertex `v` is literally `g_v^t(x).V_v^{t+1}(h_v^{(t)})`. -/
-theorem network_boundary_syntactic (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {t : Nat} (ht : 1 ≤ t) (htL : t < L) {fin : List Proc}
+theorem network_boundary_syntactic (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {t : Nat} (ht : 1 ≤ t) (htL : t < L) {fin : List (Proc H Msg)}
     (hs : Steps (network G M L) fin) (hT : Terminal fin) :
     ∃ c', Steps (network G M L) c' ∧ Steps c' fin ∧
       (∀ z : Chan, z.internal = true →

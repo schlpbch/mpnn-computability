@@ -68,7 +68,8 @@ that no communication crosses a round boundary, that the number of
 communications is $2L|\overrightarrow E|+2Ln-n$, and that after every round $t$
 each execution passes through a configuration in which the process of each
 vertex $v$ is exactly the continuation holding the MPNN state $h_v^{(t)}$. All
-of these results are mechanised in Lean~4, for arbitrary local functions,
+of these results are mechanised in Lean~4, for arbitrary data types and local
+functions,
 including the agreement between the labelled transition semantics and the
 step relation on the fragment of VP-CCS that the translation uses. We also relate the encoding to locality and
 to the 1-dimensional Weisfeiler--Leman bound, which transfer to it unchanged.
@@ -1323,11 +1324,17 @@ informal text in the following ways.
   continuations are computed by Lean functions; that the paper's
   administrative rules \rn{Let} and \rn{Def} agree with this evaluation is
   not mechanised.
-  \item All data domains are instantiated with $\mathbb N$ and the local
-  functions are arbitrary functions on $\mathbb N$ (the proofs do not inspect
-  data), with aggregation applied to the received list in the order of the
-  neighbour enumeration. For a multiset-defined $\operatorname{AGG}$ this is the same function
-  composed with the list-to-multiset map.
+  \item The data domains $\mathcal X_V$, $\mathcal X_E$, $\mathcal H$,
+  $\mathcal M$, and $\mathcal A$ are arbitrary types and the local functions
+  are arbitrary functions between them. Values passed on channels are the
+  unit, messages, and hidden states. Multisets are not used: aggregation is a
+  function on lists, applied to the received messages in the order of the
+  neighbour enumeration, and all theorems hold for every such function. For
+  aggregation that is invariant under permutation of its argument, the MPNN
+  states, and hence the outputs of the network, do not depend on the
+  enumeration (\lean{hid\_perm}, \lean{network\_yields\_enum}); this is the
+  mechanised form of the requirement that $\operatorname{AGG}_t$ be defined on
+  multisets.
   \item All mechanised statements are for well-formed instances
   (Definition~\ref{def:wf}).
   \item The results of Sections~\ref{sec:locality} and~\ref{sec:discussion}
@@ -1602,8 +1609,7 @@ fragment used by the translation to the full calculus of
 Section~\ref{sec:vpccs}, with a deep embedding of expressions, $\Let$, and
 process definitions. Second, the extension to
 receiver-dependent messages and to asynchronous or lossy communication should
-be formalised. Third, the Lean development should be generalised from
-$\mathbb N$-valued data to arbitrary data types. Finally, a uniform effective
+be formalised. Finally, a uniform effective
 construction and complexity bounds would be needed for a computability
 classification.
 
@@ -1788,7 +1794,7 @@ axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
 \toprule
 File & Content \\
 \midrule
-\texttt{Semantics} & graphs, sender-state MPNN, \lean{hid} \\
+\texttt{Semantics} & graphs, sender-state MPNN over arbitrary data types, \lean{hid}, independence of the neighbour enumeration \\
 \texttt{Process} & channels, processes, translation \lean{network}, executable scheduler \\
 \texttt{Step} & step relation over all schedules, soundness of the scheduler \\
 \texttt{Chans} & channel-use invariant (Lemma~\ref{lem:use}, at most one) \\

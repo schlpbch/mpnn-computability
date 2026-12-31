@@ -22,39 +22,41 @@ Main results (Proposition `prop:steps`, Corollary `cor:obs`):
 -/
 namespace Mpnn
 
-inductive Label
+variable {XV XE H Msg A : Type}
+
+inductive Label (H Msg : Type)
   | tau
-  | inp (ch : Chan) (v : Nat)
-  | out (ch : Chan) (v : Nat)
+  | inp (ch : Chan) (v : Val H Msg)
+  | out (ch : Chan) (v : Val H Msg)
 
 /-- Rules Out, In, Par (both sides), Com (both sides). -/
-inductive Trans : Proc → Label → Proc → Prop
-  | out (ch : Chan) (v : Nat) (k : Proc) : Trans (.out ch v k) (.out ch v) k
-  | inp (ch : Chan) (k : Nat → Proc) (v : Nat) : Trans (.inp ch k) (.inp ch v) (k v)
-  | parL {p p' : Proc} {l : Label} (q : Proc) : Trans p l p' → Trans (.par p q) l (.par p' q)
-  | parR (p : Proc) {q q' : Proc} {l : Label} : Trans q l q' → Trans (.par p q) l (.par p q')
-  | comL {p p' q q' : Proc} {ch : Chan} {v : Nat} :
+inductive Trans : (Proc H Msg) → Label H Msg → (Proc H Msg) → Prop
+  | out (ch : Chan) (v : Val H Msg) (k : (Proc H Msg)) : Trans (.out ch v k) (.out ch v) k
+  | inp (ch : Chan) (k : Val H Msg → (Proc H Msg)) (v : Val H Msg) : Trans (.inp ch k) (.inp ch v) (k v)
+  | parL {p p' : (Proc H Msg)} {l : Label H Msg} (q : (Proc H Msg)) : Trans p l p' → Trans (.par p q) l (.par p' q)
+  | parR (p : (Proc H Msg)) {q q' : (Proc H Msg)} {l : Label H Msg} : Trans q l q' → Trans (.par p q) l (.par p q')
+  | comL {p p' q q' : (Proc H Msg)} {ch : Chan} {v : Val H Msg} :
       Trans p (.out ch v) p' → Trans q (.inp ch v) q' → Trans (.par p q) .tau (.par p' q')
-  | comR {p p' q q' : Proc} {ch : Chan} {v : Nat} :
+  | comR {p p' q q' : (Proc H Msg)} {ch : Chan} {v : Val H Msg} :
       Trans p (.inp ch v) p' → Trans q (.out ch v) q' → Trans (.par p q) .tau (.par p' q')
 
 /-- A label passes the top-level restriction of all internal channels. -/
-def Label.free : Label → Prop
+def Label.free : Label H Msg → Prop
   | .tau      => True
   | .inp ch _ => ch.internal = false
   | .out ch _ => ch.internal = false
 
 /-- Rule Res: transitions of `p \ A`, with `A` the set of internal channels. -/
-def RTrans (p : Proc) (l : Label) (p' : Proc) : Prop := Trans p l p' ∧ l.free
+def RTrans (p : (Proc H Msg)) (l : Label H Msg) (p' : (Proc H Msg)) : Prop := Trans p l p' ∧ l.free
 
-theorem rtrans_tau {p p' : Proc} : RTrans p .tau p' ↔ Trans p .tau p' := by
+theorem rtrans_tau {p p' : (Proc H Msg)} : RTrans p .tau p' ↔ Trans p .tau p' := by
   simp [RTrans, Label.free]
 
-inductive Taus : Proc → Proc → Prop
-  | refl (p : Proc) : Taus p p
-  | head {a b c : Proc} : Trans a .tau b → Taus b c → Taus a c
+inductive Taus : (Proc H Msg) → (Proc H Msg) → Prop
+  | refl (p : (Proc H Msg)) : Taus p p
+  | head {a b c : (Proc H Msg)} : Trans a .tau b → Taus b c → Taus a c
 
-def Stable (p : Proc) : Prop := ∀ p', ¬ Trans p .tau p'
+def Stable (p : (Proc H Msg)) : Prop := ∀ p', ¬ Trans p .tau p'
 
 /-! ### List lemmas -/
 
@@ -82,7 +84,7 @@ theorem perm_split {α : Type} {l1 l2 r : List α} {a : α}
       (hr2.append_left l1).trans List.perm_middle
     exact (List.Perm.cons_inv (h3.symm.trans h)).symm
 
-theorem Step.frame_right {a b : List Proc} (c : List Proc) :
+theorem Step.frame_right {a b : List (Proc H Msg)} (c : List (Proc H Msg)) :
     Step a b → Step (a ++ c) (b ++ c)
   | .comm ch v p k rest h1 h2 => by
     refine .comm ch v p k (rest ++ c) (h1.append_right c) ?_
@@ -93,7 +95,7 @@ theorem Step.frame_right {a b : List Proc} (c : List Proc) :
     rw [← List.append_assoc]
     exact List.perm_append_comm
 
-theorem Step.frame_left {a b : List Proc} (c : List Proc) (h : Step a b) :
+theorem Step.frame_left {a b : List (Proc H Msg)} (c : List (Proc H Msg)) (h : Step a b) :
     Step (c ++ a) (c ++ b) := by
   have h' := Step.frame_right c h
   cases h' with
@@ -101,12 +103,12 @@ theorem Step.frame_left {a b : List Proc} (c : List Proc) (h : Step a b) :
     exact .comm ch v p k rest (List.perm_append_comm.trans h1)
       (List.perm_append_comm.trans h2)
 
-theorem Step.perm_right {a b b' : List Proc} (h : List.Perm b b') : Step a b → Step a b'
+theorem Step.perm_right {a b b' : List (Proc H Msg)} (h : List.Perm b b') : Step a b → Step a b'
   | .comm ch v p k rest h1 h2 => .comm ch v p k rest h1 (h.symm.trans h2)
 
 /-! ### From transitions to components -/
 
-theorem out_dec {p p' : Proc} {l : Label} (h : Trans p l p') :
+theorem out_dec {p p' : (Proc H Msg)} {l : Label H Msg} (h : Trans p l p') :
     ∀ ch v, l = .out ch v →
       ∃ k rest, (flat p).Perm (.out ch v k :: rest) ∧ (flat p').Perm (flat k ++ rest) := by
   induction h with
@@ -132,7 +134,7 @@ theorem out_dec {p p' : Proc} {l : Label} (h : Trans p l p') :
   | comL _ _ => intro ch v hl; cases hl
   | comR _ _ => intro ch v hl; cases hl
 
-theorem inp_dec {p p' : Proc} {l : Label} (h : Trans p l p') :
+theorem inp_dec {p p' : (Proc H Msg)} {l : Label H Msg} (h : Trans p l p') :
     ∀ ch v, l = .inp ch v →
       ∃ k rest, (flat p).Perm (.inp ch k :: rest) ∧ (flat p').Perm (flat (k v) ++ rest) := by
   induction h with
@@ -159,7 +161,7 @@ theorem inp_dec {p p' : Proc} {l : Label} (h : Trans p l p') :
   | comR _ _ => intro ch v hl; cases hl
 
 /-- An internal transition is a step of the configuration. -/
-theorem tau_step {p p' : Proc} {l : Label} (h : Trans p l p') :
+theorem tau_step {p p' : (Proc H Msg)} {l : Label H Msg} (h : Trans p l p') :
     l = .tau → Step (flat p) (flat p') := by
   induction h with
   | out ch v k => intro hl; cases hl
@@ -208,8 +210,8 @@ theorem tau_step {p p' : Proc} {l : Label} (h : Trans p l p') :
 
 /-! ### From components to transitions -/
 
-theorem out_enc {ch : Chan} {v : Nat} {k : Proc} :
-    ∀ (p : Proc) (rest : List Proc), (flat p).Perm (.out ch v k :: rest) →
+theorem out_enc {ch : Chan} {v : Val H Msg} {k : (Proc H Msg)} :
+    ∀ (p : (Proc H Msg)) (rest : List (Proc H Msg)), (flat p).Perm (.out ch v k :: rest) →
       ∃ p', Trans p (.out ch v) p' ∧ (flat p').Perm (flat k ++ rest)
   | .nil, rest, h => by simp [flat] at h
   | .out ch' v' k', rest, h => by
@@ -241,8 +243,8 @@ theorem out_enc {ch : Chan} {v : Nat} {k : Proc} :
       rw [← List.append_assoc, ← List.append_assoc]
       exact List.perm_append_comm.append_right r2
 
-theorem inp_enc {ch : Chan} {k : Nat → Proc} (v : Nat) :
-    ∀ (p : Proc) (rest : List Proc), (flat p).Perm (.inp ch k :: rest) →
+theorem inp_enc {ch : Chan} {k : Val H Msg → (Proc H Msg)} (v : Val H Msg) :
+    ∀ (p : (Proc H Msg)) (rest : List (Proc H Msg)), (flat p).Perm (.inp ch k :: rest) →
       ∃ p', Trans p (.inp ch v) p' ∧ (flat p').Perm (flat (k v) ++ rest)
   | .nil, rest, h => by simp [flat] at h
   | .inp ch' k', rest, h => by
@@ -274,8 +276,8 @@ theorem inp_enc {ch : Chan} {k : Nat → Proc} (v : Nat) :
       rw [← List.append_assoc, ← List.append_assoc]
       exact List.perm_append_comm.append_right r2
 
-theorem comm_enc {ch : Chan} {v : Nat} {k : Proc} {k' : Nat → Proc} :
-    ∀ (p : Proc) (rest : List Proc),
+theorem comm_enc {ch : Chan} {v : Val H Msg} {k : (Proc H Msg)} {k' : Val H Msg → (Proc H Msg)} :
+    ∀ (p : (Proc H Msg)) (rest : List (Proc H Msg)),
       (flat p).Perm (.out ch v k :: .inp ch k' :: rest) →
       ∃ p', Trans p .tau p' ∧ (flat p').Perm (rest ++ flat k ++ flat (k' v))
   | .nil, rest, h => by simp [flat] at h
@@ -353,7 +355,7 @@ theorem comm_enc {ch : Chan} {v : Nat} {k : Proc} {k' : Nat → Proc} :
         exact d.symm.append_right _
 
 /-- A step of the configuration is an internal transition. -/
-theorem step_tau {p : Proc} {cs' : List Proc} (h : Step (flat p) cs') :
+theorem step_tau {p : (Proc H Msg)} {cs' : List (Proc H Msg)} (h : Step (flat p) cs') :
     ∃ p', Trans p .tau p' ∧ (flat p').Perm cs' := by
   cases h with
   | comm ch v k k' rest h1 h2 =>
@@ -362,12 +364,12 @@ theorem step_tau {p : Proc} {cs' : List Proc} (h : Step (flat p) cs') :
 
 /-! ### Sequences, stability, observations -/
 
-theorem taus_steps {p p' : Proc} (h : Taus p p') : Steps (flat p) (flat p') := by
+theorem taus_steps {p p' : (Proc H Msg)} (h : Taus p p') : Steps (flat p) (flat p') := by
   induction h with
   | refl p => exact Steps.refl _
   | head t _ ih => exact Steps.head (tau_step t rfl) ih
 
-theorem steps_taus {cs cs' : List Proc} (h : Steps cs cs') :
+theorem steps_taus {cs cs' : List (Proc H Msg)} (h : Steps cs cs') :
     ∀ p, (flat p).Perm cs → ∃ p', Taus p p' ∧ (flat p').Perm cs' := by
   induction h with
   | refl cs => intro p hp; exact ⟨p, Taus.refl p, hp⟩
@@ -377,7 +379,7 @@ theorem steps_taus {cs cs' : List Proc} (h : Steps cs cs') :
     obtain ⟨p', ts, e'⟩ := ih p1 e
     exact ⟨p', Taus.head t ts, e'⟩
 
-theorem stable_iff (p : Proc) : Stable p ↔ Terminal (flat p) := by
+theorem stable_iff (p : (Proc H Msg)) : Stable p ↔ Terminal (flat p) := by
   constructor
   · intro h cs' st
     obtain ⟨p', t, _⟩ := step_tau st
@@ -386,7 +388,7 @@ theorem stable_iff (p : Proc) : Stable p ↔ Terminal (flat p) := by
     exact h _ (tau_step t rfl)
 
 /-- The outputs offered by `p` are the head outputs of its components. -/
-theorem obs_iff (p : Proc) (ch : Chan) (v : Nat) :
+theorem obs_iff (p : (Proc H Msg)) (ch : Chan) (v : Val H Msg) :
     (∃ p', Trans p (.out ch v) p') ↔ ∃ k, Proc.out ch v k ∈ flat p := by
   constructor
   · rintro ⟨p', t⟩
@@ -400,28 +402,28 @@ theorem obs_iff (p : Proc) (ch : Chan) (v : Nat) :
 /-! ### The network as a single process -/
 
 /-- `⟦G, M, L⟧` as one process; the restriction of the internal channels is `RTrans`. -/
-def netProc (G : Graph) (M : Model) (L : Nat) : Proc := parAll (network G M L)
+def netProc (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) : (Proc H Msg) := parAll (network G M L)
 
-theorem flatMap_flat_id : ∀ l : List Proc, (∀ p ∈ l, flat p = [p]) → l.flatMap flat = l
+theorem flatMap_flat_id : ∀ l : List (Proc H Msg), (∀ p ∈ l, flat p = [p]) → l.flatMap flat = l
   | [], _ => rfl
   | x :: xs, h => by
     simp only [List.flatMap_cons]
     rw [h x (by simp), flatMap_flat_id xs (fun p hp => h p (by simp [hp]))]
     rfl
 
-theorem flat_sendAll (G : Graph) (M : Model) (t v h : Nat) :
-    ∀ (us : List Nat) (k : Proc), flat k = [k] →
+theorem flat_sendAll (G : Graph XV XE) (M : Model XV XE H Msg A) (t v : Nat) (h : H) :
+    ∀ (us : List Nat) (k : (Proc H Msg)), flat k = [k] →
       flat (sendAll G M t v h us k) = [sendAll G M t v h us k]
   | [], _, hk => hk
   | _ :: _, _, _ => rfl
 
 theorem flat_recvAll (t v : Nat) :
-    ∀ (us acc : List Nat) (K : List Nat → Proc), (∀ a, flat (K a) = [K a]) →
+    ∀ (us : List Nat) (acc : List Msg) (K : List Msg → (Proc H Msg)), (∀ a, flat (K a) = [K a]) →
       flat (recvAll t v us acc K) = [recvAll t v us acc K]
   | [], acc, _, hK => hK acc
   | _ :: _, _, _, _ => rfl
 
-theorem flat_vert (G : Graph) (M : Model) (k t v h : Nat) :
+theorem flat_vert (G : Graph XV XE) (M : Model XV XE H Msg A) (k t v : Nat) (h : H) :
     flat (vert G M (k + 1) t v h) = [vert G M (k + 1) t v h] := by
   unfold vert
   apply flat_sendAll
@@ -429,8 +431,8 @@ theorem flat_vert (G : Graph) (M : Model) (k t v h : Nat) :
   intro a
   by_cases hk : k = 0 <;> simp [hk, flat]
 
-theorem flat_ctrl (G : Graph) (hn : 0 < G.n) (r t : Nat) :
-    flat (ctrl G (r + 1) t) = [ctrl G (r + 1) t] := by
+theorem flat_ctrl (G : Graph XV XE) (hn : 0 < G.n) (r t : Nat) :
+    flat (ctrl (H := H) (Msg := Msg) G (r + 1) t) = [ctrl (H := H) (Msg := Msg) G (r + 1) t] := by
   unfold ctrl
   have : ∃ x xs, G.verts = x :: xs := by
     unfold Graph.verts
@@ -441,7 +443,7 @@ theorem flat_ctrl (G : Graph) (hn : 0 < G.n) (r t : Nat) :
   rw [hx]
   rfl
 
-theorem netProc_flat (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
+theorem netProc_flat (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
     flat (netProc G M L) = network G M L := by
   unfold netProc
   rw [flat_parAll]
@@ -455,8 +457,8 @@ theorem netProc_flat (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ 
   · exact flat_ctrl G hG.pos k 1
 
 /-- No infinite sequence of internal transitions (termination, in the transition system). -/
-theorem network_lts_terminates (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
-    ¬ ∃ f : Nat → Proc, f 0 = netProc G M L ∧ ∀ n, Trans (f n) .tau (f (n + 1)) := by
+theorem network_lts_terminates (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
+    ¬ ∃ f : Nat → (Proc H Msg), f 0 = netProc G M L ∧ ∀ n, Trans (f n) .tau (f (n + 1)) := by
   rintro ⟨f, h0, h⟩
   refine network_terminates G M L ⟨fun n => flat (f n), ?_, fun n => tau_step (h n) rfl⟩
   show flat (f 0) = _
@@ -464,9 +466,9 @@ theorem network_lts_terminates (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (h
 
 /-- Corollary `cor:obs`: every stable process reachable from the network by internal
 transitions offers, through the restriction, exactly the outputs `(o_w, h_w^{(L)})`. -/
-theorem network_yields (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {p : Proc} (hs : Taus (netProc G M L) p) (hst : Stable p) (ch : Chan) (v : Nat) :
-    (∃ p', RTrans p (.out ch v) p') ↔ ∃ w, w < G.n ∧ ch = Chan.o w ∧ v = hid G M L w := by
+theorem network_yields (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {p : (Proc H Msg)} (hs : Taus (netProc G M L) p) (hst : Stable p) (ch : Chan) (v : Val H Msg) :
+    (∃ p', RTrans p (.out ch v) p') ↔ ∃ w, w < G.n ∧ ch = Chan.o w ∧ v = .st (hid G M L w) := by
   have hsteps : Steps (network G M L) (flat p) := by
     have := taus_steps hs
     rwa [netProc_flat G M L hG hL] at this
@@ -479,15 +481,15 @@ theorem network_yields (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 �
     · injection h with h1 h2 _
       exact ⟨w, hw, h1, h2⟩
   · rintro ⟨w, hw, rfl, rfl⟩
-    obtain ⟨p', t⟩ := (obs_iff p (Chan.o w) (hid G M L w)).mpr ⟨_, hmem w hw⟩
+    obtain ⟨p', t⟩ := (obs_iff p (Chan.o w) (.st (hid G M L w))).mpr ⟨_, hmem w hw⟩
     exact ⟨p', t, rfl⟩
 
 /-- Without the restriction a stable reachable process offers the same outputs:
 no internal output is pending. -/
-theorem network_yields_unrestricted (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp)
-    (hL : 1 ≤ L) {p : Proc} (hs : Taus (netProc G M L) p) (hst : Stable p)
-    (ch : Chan) (v : Nat) :
-    (∃ p', Trans p (.out ch v) p') ↔ ∃ w, w < G.n ∧ ch = Chan.o w ∧ v = hid G M L w := by
+theorem network_yields_unrestricted (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp)
+    (hL : 1 ≤ L) {p : (Proc H Msg)} (hs : Taus (netProc G M L) p) (hst : Stable p)
+    (ch : Chan) (v : Val H Msg) :
+    (∃ p', Trans p (.out ch v) p') ↔ ∃ w, w < G.n ∧ ch = Chan.o w ∧ v = .st (hid G M L w) := by
   rw [← network_yields G M L hG hL hs hst ch v]
   constructor
   · rintro ⟨p', t⟩
@@ -503,5 +505,19 @@ theorem network_yields_unrestricted (G : Graph) (M : Model) (L : Nat) (hG : G.Wf
       exact ⟨p', t, rfl⟩
   · rintro ⟨p', t, _⟩
     exact ⟨p', t⟩
+
+/-- The observable result does not depend on how the neighbourhoods are enumerated:
+if aggregation is permutation-invariant and `G'` presents the same attributed graph as
+`G` with the neighbour lists permuted, the network generated from `G'` yields the MPNN
+states of `G`. -/
+theorem network_yields_enum (G G' : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat)
+    (hG' : G'.Wfp) (hL : 1 ≤ L) (hM : M.PermInv) (hn' : G.n = G'.n)
+    (hn : ∀ v, (G.nbrs v).Perm (G'.nbrs v)) (hv : G.vattr = G'.vattr)
+    (he : G.eattr = G'.eattr)
+    {p : (Proc H Msg)} (hs : Taus (netProc G' M L) p) (hst : Stable p) (ch : Chan)
+    (v : Val H Msg) :
+    (∃ p', RTrans p (.out ch v) p') ↔ ∃ w, w < G.n ∧ ch = Chan.o w ∧ v = .st (hid G M L w) := by
+  rw [network_yields G' M L hG' hL hs hst ch v, hn']
+  simp only [hid_perm G G' M hM hn hv he]
 
 end Mpnn

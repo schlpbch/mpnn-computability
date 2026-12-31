@@ -2,13 +2,13 @@ import Mpnn.Step
 /-! # Worked example: path a–b–c, L = 2 (paper Appendix B) -/
 namespace Mpnn
 
-def g3 : Graph where
+def g3 : Graph Nat Nat where
   n     := 3
   nbrs  := fun v => if v = 0 then [1] else if v = 1 then [0, 2] else [1]
   vattr := fun v => v + 1
   eattr := fun _ _ => 0
 
-def m3 : Model where
+def m3 : Model Nat Nat Nat Nat Nat where
   ι   := id
   μ   := fun _ h e => h + e
   agg := fun _ l => l.sum
@@ -18,7 +18,7 @@ def m3 : Model where
 example : g3.verts.map (hid g3 m3 1) = [3, 6, 5]  := by decide
 example : g3.verts.map (hid g3 m3 2) = [9, 14, 11] := by decide
 
-def result : Nat × List Proc := runCount 1000 0 (network g3 m3 2)
+def result : Nat × List (Proc Nat Nat) := runCount 1000 0 (network g3 m3 2)
 
 /-- 25 internal rendezvous = 4mL + 2nL − n. -/
 example : result.1 = 25 := by decide

@@ -10,20 +10,22 @@ exactly one receiver, i.e. every send is matched by a receive.
 -/
 namespace Mpnn
 
+variable {XV XE H Msg A : Type}
+
 /-- Symmetric simple graph with neighbours in range. -/
-structure Graph.Wf (G : Graph) : Prop where
+structure Graph.Wf (G : Graph XV XE) : Prop where
   nodup : ∀ v, (G.nbrs v).Nodup
   symm  : ∀ u v, v ∈ G.nbrs u → u ∈ G.nbrs v
   bound : ∀ u v, v ∈ G.nbrs u → u < G.n ∧ v < G.n
 
-theorem Graph.Wf.simple {G : Graph} (h : G.Wf) : G.Simple := ⟨h.nodup⟩
+theorem Graph.Wf.simple {G : Graph XV XE} (h : G.Wf) : G.Simple := ⟨h.nodup⟩
 
-theorem mem_edges (G : Graph) (u v : Nat) : (u, v) ∈ G.edges ↔ u < G.n ∧ v ∈ G.nbrs u := by
+theorem mem_edges (G : Graph XV XE) (u v : Nat) : (u, v) ∈ G.edges ↔ u < G.n ∧ v ∈ G.nbrs u := by
   simp [Graph.edges, Graph.verts]
 
 /-! ### Exact membership in the closed forms -/
 
-theorem mem_vertOuts (G : Graph) (v : Nat) : ∀ k t ch, ch ∈ vertOuts G k t v ↔
+theorem mem_vertOuts (G : Graph XV XE) (v : Nat) : ∀ k t ch, ch ∈ vertOuts G k t v ↔
     (∃ s u, t ≤ s ∧ s < t + k ∧ u ∈ G.nbrs v ∧ ch = Chan.c s v u) ∨
     (∃ s, t ≤ s ∧ s < t + k ∧ ch = Chan.q s v) ∨ (ch = Chan.o v ∧ 0 < k)
   | 0, t, ch => by
@@ -64,7 +66,7 @@ theorem mem_vertOuts (G : Graph) (v : Nat) : ∀ k t ch, ch ∈ vertOuts G k t v
           simp only [hk, ite_false]
           exact (mem_vertOuts G v k (t + 1) _).mpr (Or.inr (Or.inr ⟨rfl, by omega⟩))
 
-theorem mem_vertIns (G : Graph) (v : Nat) : ∀ k t ch, ch ∈ vertIns G k t v ↔
+theorem mem_vertIns (G : Graph XV XE) (v : Nat) : ∀ k t ch, ch ∈ vertIns G k t v ↔
     (∃ s u, t ≤ s ∧ s < t + k ∧ u ∈ G.nbrs v ∧ ch = Chan.d s u v) ∨
     (∃ s, t ≤ s ∧ s + 1 < t + k ∧ ch = Chan.g s v)
   | 0, t, ch => by
@@ -99,7 +101,7 @@ theorem mem_vertIns (G : Graph) (v : Nat) : ∀ k t ch, ch ∈ vertIns G k t v �
         · subst hs; exact Or.inl rfl
         · exact Or.inr ((mem_vertIns G v k (t + 1) _).mpr (Or.inr ⟨s, by omega, by omega, rfl⟩))
 
-theorem mem_ctrlOuts (G : Graph) : ∀ r t ch, ch ∈ ctrlOuts G r t ↔
+theorem mem_ctrlOuts (G : Graph XV XE) : ∀ r t ch, ch ∈ ctrlOuts G r t ↔
     ∃ s v, t ≤ s ∧ s + 1 < t + r ∧ v < G.n ∧ ch = Chan.g s v
   | 0, t, ch => by
     constructor
@@ -122,7 +124,7 @@ theorem mem_ctrlOuts (G : Graph) : ∀ r t ch, ch ∈ ctrlOuts G r t ↔
         · subst hs; exact Or.inl ⟨v, by simpa [Graph.verts] using h3, rfl⟩
         · exact Or.inr ((mem_ctrlOuts G r (t + 1) _).mpr ⟨s, v, by omega, by omega, h3, rfl⟩)
 
-theorem mem_ctrlIns (G : Graph) : ∀ r t ch, ch ∈ ctrlIns G r t ↔
+theorem mem_ctrlIns (G : Graph XV XE) : ∀ r t ch, ch ∈ ctrlIns G r t ↔
     ∃ s v, t ≤ s ∧ s < t + r ∧ v < G.n ∧ ch = Chan.q s v
   | 0, t, ch => by
     constructor
@@ -148,56 +150,56 @@ theorem mem_ctrlIns (G : Graph) : ∀ r t ch, ch ∈ ctrlIns G r t ↔
 
 /-! ### Membership in the whole network, per channel kind -/
 
-theorem mem_netOuts_c (G : Graph) (L t u v : Nat) :
+theorem mem_netOuts_c (G : Graph XV XE) (L t u v : Nat) :
     Chan.c t u v ∈ netOuts G L ↔ 1 ≤ t ∧ t ≤ L ∧ u < G.n ∧ v ∈ G.nbrs u := by
   simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts, mem_edges]
   grind
 
-theorem mem_netIns_c (G : Graph) (L t u v : Nat) :
+theorem mem_netIns_c (G : Graph XV XE) (L t u v : Nat) :
     Chan.c t u v ∈ netIns G L ↔ 1 ≤ t ∧ t ≤ L ∧ u < G.n ∧ v ∈ G.nbrs u := by
   simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts, mem_edges]
   constructor
   · rintro ⟨a, ha, a1, b, ⟨h1, h2⟩, rfl, rfl, rfl⟩; exact ⟨by omega, by omega, h1, h2⟩
   · rintro ⟨h1, h2, h3, h4⟩; exact ⟨t - 1, by omega, u, v, ⟨h3, h4⟩, by omega, rfl, rfl⟩
 
-theorem mem_netOuts_d (G : Graph) (L t u v : Nat) :
+theorem mem_netOuts_d (G : Graph XV XE) (L t u v : Nat) :
     Chan.d t u v ∈ netOuts G L ↔ 1 ≤ t ∧ t ≤ L ∧ u < G.n ∧ v ∈ G.nbrs u := by
   simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts, mem_edges]
   constructor
   · rintro ⟨a, ha, a1, b, ⟨h1, h2⟩, rfl, rfl, rfl⟩; exact ⟨by omega, by omega, h1, h2⟩
   · rintro ⟨h1, h2, h3, h4⟩; exact ⟨t - 1, by omega, u, v, ⟨h3, h4⟩, by omega, rfl, rfl⟩
 
-theorem mem_netIns_d (G : Graph) (L t u v : Nat) :
+theorem mem_netIns_d (G : Graph XV XE) (L t u v : Nat) :
     Chan.d t u v ∈ netIns G L ↔ 1 ≤ t ∧ t ≤ L ∧ v < G.n ∧ u ∈ G.nbrs v := by
   simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts, mem_edges]
   grind
 
-theorem mem_netOuts_q (G : Graph) (L t v : Nat) :
+theorem mem_netOuts_q (G : Graph XV XE) (L t v : Nat) :
     Chan.q t v ∈ netOuts G L ↔ 1 ≤ t ∧ t ≤ L ∧ v < G.n := by
   simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts, mem_edges]
   grind
 
-theorem mem_netIns_q (G : Graph) (L t v : Nat) :
+theorem mem_netIns_q (G : Graph XV XE) (L t v : Nat) :
     Chan.q t v ∈ netIns G L ↔ 1 ≤ t ∧ t ≤ L ∧ v < G.n := by
   simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts, mem_edges]
   grind
 
-theorem mem_netOuts_g (G : Graph) (L t v : Nat) :
+theorem mem_netOuts_g (G : Graph XV XE) (L t v : Nat) :
     Chan.g t v ∈ netOuts G L ↔ 1 ≤ t ∧ t < L ∧ v < G.n := by
   simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts, mem_edges]
   grind
 
-theorem mem_netIns_g (G : Graph) (L t v : Nat) :
+theorem mem_netIns_g (G : Graph XV XE) (L t v : Nat) :
     Chan.g t v ∈ netIns G L ↔ 1 ≤ t ∧ t < L ∧ v < G.n := by
   simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts, mem_edges]
   grind
 
-theorem mem_netOuts_o (G : Graph) (L v : Nat) :
+theorem mem_netOuts_o (G : Graph XV XE) (L v : Nat) :
     Chan.o v ∈ netOuts G L ↔ 1 ≤ L ∧ v < G.n := by
   simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts, mem_edges]
   grind
 
-theorem not_mem_netIns_o (G : Graph) (L v : Nat) : Chan.o v ∉ netIns G L := by
+theorem not_mem_netIns_o (G : Graph XV XE) (L v : Nat) : Chan.o v ∉ netIns G L := by
   simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts]
 
 theorem count_one_of_nodup {α : Type} [DecidableEq α] (a : α) :
@@ -211,7 +213,7 @@ theorem count_one_of_nodup {α : Type} [DecidableEq α] (a : α) :
       simp [List.count_cons, hx, count_one_of_nodup a xs hn.2 this]
 
 /-- Every internal channel that is sent on is also received on, and conversely. -/
-theorem network_matched (G : Graph) (hG : G.Wf) (L : Nat) (ch : Chan)
+theorem network_matched (G : Graph XV XE) (hG : G.Wf) (L : Nat) (ch : Chan)
     (hch : ∀ v, ch ≠ Chan.o v) : ch ∈ netOuts G L ↔ ch ∈ netIns G L := by
   cases ch with
   | c t u v => rw [mem_netOuts_c, mem_netIns_c]
@@ -227,13 +229,13 @@ theorem network_matched (G : Graph) (hG : G.Wf) (L : Nat) (ch : Chan)
   | o v => exact absurd rfl (hch v)
 
 /-- Final outputs are sent (for `L ≥ 1`, every vertex) but never received internally. -/
-theorem network_final_outputs (G : Graph) (L v : Nat) :
+theorem network_final_outputs (G : Graph XV XE) (L v : Nat) :
     (Chan.o v ∈ netOuts G L ↔ 1 ≤ L ∧ v < G.n) ∧ Chan.o v ∉ netIns G L :=
   ⟨mem_netOuts_o G L v, not_mem_netIns_o G L v⟩
 
 /-- Message completeness, static form: every internal channel has exactly one sender
 and exactly one receiver prefix, or none at all; no prefix is left unmatched. -/
-theorem network_exactly_once (G : Graph) (M : Model) (L : Nat) (hG : G.Wf) (ch : Chan)
+theorem network_exactly_once (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wf) (ch : Chan)
     (hch : ∀ v, ch ≠ Chan.o v) :
     (((network G M L).flatMap Proc.outs).count ch = 1 ∧
      ((network G M L).flatMap Proc.ins).count ch = 1) ∨

@@ -6,6 +6,8 @@ Part A: shapes of residual components (controller forms), ownership classes.
 -/
 namespace Mpnn
 
+variable {XV XE H Msg A : Type}
+
 /-! ### Plain processes: no `par`, no controller-owned channel -/
 
 inductive Cls
@@ -28,27 +30,27 @@ def ownIn : Chan → Cls
   | .g _ v   => .V v
   | .o v     => .V v
 
-def Proc.Plain : Proc → Prop
+def Proc.Plain : (Proc H Msg) → Prop
   | .nil        => True
   | .out ch _ k => ownOut ch ≠ Cls.Ct ∧ k.Plain
   | .inp ch k   => ownIn ch ≠ Cls.Ct ∧ ∀ x, (k x).Plain
   | .par _ _    => False
 
-theorem plain_sendAll (G : Graph) (M : Model) (t v h : Nat) :
-    ∀ (ns : List Nat) (K : Proc), K.Plain → (sendAll G M t v h ns K).Plain
+theorem plain_sendAll (G : Graph XV XE) (M : Model XV XE H Msg A) (t v : Nat) (h : H) :
+    ∀ (ns : List Nat) (K : (Proc H Msg)), K.Plain → (sendAll G M t v h ns K).Plain
   | [], K, hK => by simpa [sendAll] using hK
   | u :: us, K, hK => by
     simp only [sendAll, Proc.Plain]
     exact ⟨by simp [ownOut], plain_sendAll G M t v h us K hK⟩
 
 theorem plain_recvAll (t v : Nat) :
-    ∀ (ns acc : List Nat) (K : List Nat → Proc), (∀ a, (K a).Plain) → (recvAll t v ns acc K).Plain
+    ∀ (ns : List Nat) (acc : List Msg) (K : List Msg → (Proc H Msg)), (∀ a, (K a).Plain) → (recvAll t v ns acc K).Plain
   | [], acc, K, h => by simpa [recvAll] using h acc
   | u :: us, acc, K, h => by
     simp only [recvAll, Proc.Plain]
     exact ⟨by simp [ownIn], fun x => plain_recvAll t v us _ K h⟩
 
-theorem plain_vert (G : Graph) (M : Model) : ∀ k t v h, (vert G M k t v h).Plain
+theorem plain_vert (G : Graph XV XE) (M : Model XV XE H Msg A) : ∀ k t v h, (vert G M k t v h).Plain
   | 0, t, v, h => by simp [vert, Proc.Plain]
   | k + 1, t, v, h => by
     simp only [vert]
@@ -59,13 +61,13 @@ theorem plain_vert (G : Graph) (M : Model) : ∀ k t v h, (vert G M k t v h).Pla
     · simp [hk, Proc.Plain, ownOut]
     · simp [hk, Proc.Plain, ownOut, ownIn, plain_vert G M k (t + 1) v]
 
-theorem plain_relay (t u v : Nat) : (relay t u v).Plain := by
+theorem plain_relay (t u v : Nat) : (relay (H := H) (Msg := Msg) t u v).Plain := by
   simp [relay, Proc.Plain, ownOut, ownIn]
 
-theorem plain_out_cont {ch v p} (h : (Proc.out ch v p).Plain) : p.Plain := h.2
-theorem plain_inp_cont {ch k} (h : (Proc.inp ch k).Plain) (x) : (k x).Plain := h.2 x
+theorem plain_out_cont {ch v} {p : Proc H Msg} (h : (Proc.out ch v p).Plain) : p.Plain := h.2
+theorem plain_inp_cont {ch} {k : Val H Msg → Proc H Msg} (h : (Proc.inp ch k).Plain) (x) : (k x).Plain := h.2 x
 
-theorem plain_flat : ∀ p : Proc, p.Plain → ∀ x ∈ flat p, x = p ∧ x.Plain := by
+theorem plain_flat : ∀ p : (Proc H Msg), p.Plain → ∀ x ∈ flat p, x = p ∧ x.Plain := by
   intro p; cases p with
   | nil => intro _ x hx; simp [flat] at hx
   | out ch v k => intro h x hx; simp [flat] at hx; subst hx; exact ⟨rfl, h⟩
@@ -74,38 +76,38 @@ theorem plain_flat : ∀ p : Proc, p.Plain → ∀ x ∈ flat p, x = p ∧ x.Pla
 
 /-! ### Controller forms -/
 
-def Kc (G : Graph) (r t : Nat) : Proc :=
+def Kc (G : Graph XV XE) (r t : Nat) : (Proc H Msg) :=
   if r = 0 then .nil
-  else parAll ((G.verts.map fun v => Proc.out (Chan.g t v) 0 .nil) ++ [ctrl G r (t + 1)])
+  else parAll ((G.verts.map fun v => Proc.out (Chan.g t v) .unit .nil) ++ [ctrl (H := H) (Msg := Msg) G r (t + 1)])
 
-def CF (G : Graph) (r t j : Nat) : Proc := ackAll t (G.verts.drop j) (Kc G r t)
+def CF (G : Graph XV XE) (r t j : Nat) : (Proc H Msg) := ackAll t (G.verts.drop j) (Kc (H := H) (Msg := Msg) G r t)
 
-theorem ctrl_succ (G : Graph) (r t : Nat) : ctrl G (r + 1) t = CF G r t 0 := by
+theorem ctrl_succ (G : Graph XV XE) (r t : Nat) : ctrl (H := H) (Msg := Msg) G (r + 1) t = CF (H := H) (Msg := Msg) G r t 0 := by
   simp [ctrl, CF, Kc]
 
-theorem verts_drop_cons (G : Graph) {j : Nat} (hj : j < G.n) :
+theorem verts_drop_cons (G : Graph XV XE) {j : Nat} (hj : j < G.n) :
     G.verts.drop j = j :: G.verts.drop (j + 1) := by
   unfold Graph.verts
   rw [List.drop_eq_getElem_cons (by simpa using hj)]
   simp
 
-theorem verts_drop_n (G : Graph) : G.verts.drop G.n = [] := by
+theorem verts_drop_n (G : Graph XV XE) : G.verts.drop G.n = [] := by
   simp [Graph.verts]
 
-theorem CF_inp (G : Graph) {r t j : Nat} (hj : j < G.n) :
-    CF G r t j = Proc.inp (Chan.q t j) (fun _ => CF G r t (j + 1)) := by
+theorem CF_inp (G : Graph XV XE) {r t j : Nat} (hj : j < G.n) :
+    CF (H := H) (Msg := Msg) G r t j = Proc.inp (Chan.q t j) (fun _ => CF (H := H) (Msg := Msg) G r t (j + 1)) := by
   unfold CF; rw [verts_drop_cons G hj]; rfl
 
-theorem CF_last (G : Graph) (r t : Nat) : CF G r t G.n = Kc G r t := by
+theorem CF_last (G : Graph XV XE) (r t : Nat) : CF (H := H) (Msg := Msg) G r t G.n = Kc (H := H) (Msg := Msg) G r t := by
   unfold CF; rw [verts_drop_n]; rfl
 
-theorem flat_parAll : ∀ l : List Proc, flat (parAll l) = l.flatMap flat
+theorem flat_parAll : ∀ l : List (Proc H Msg), flat (parAll l) = l.flatMap flat
   | [] => by simp [parAll, flat]
   | p :: ps => by simp [parAll, flat, flat_parAll ps]
 
-theorem flat_Kc (G : Graph) (hn : 0 < G.n) {L r t : Nat} (hrt : r + t = L) (ht : 1 ≤ t) :
-    ∀ x ∈ flat (Kc G r t), (∃ r' t' j, x = CF G r' t' j ∧ r' + t' = L ∧ 1 ≤ t' ∧ j < G.n) ∨
-      (∃ t' v, x = Proc.out (Chan.g t' v) 0 Proc.nil ∧ 1 ≤ t' ∧ t' < L ∧ v < G.n) := by
+theorem flat_Kc (G : Graph XV XE) (hn : 0 < G.n) {L r t : Nat} (hrt : r + t = L) (ht : 1 ≤ t) :
+    ∀ x ∈ flat (Kc (H := H) (Msg := Msg) G r t), (∃ r' t' j, x = CF (H := H) (Msg := Msg) G r' t' j ∧ r' + t' = L ∧ 1 ≤ t' ∧ j < G.n) ∨
+      (∃ t' v, x = Proc.out (Chan.g t' v) .unit Proc.nil ∧ 1 ≤ t' ∧ t' < L ∧ v < G.n) := by
   intro x hx
   unfold Kc at hx
   by_cases hr : r = 0
@@ -124,14 +126,14 @@ theorem flat_Kc (G : Graph) (hn : 0 < G.n) {L r t : Nat} (hrt : r + t = L) (ht :
 
 /-! ### Traces: the exact, value-independent channel sequence of a `par`-free process -/
 
-def Proc.Tr : List Chan → Proc → Prop
+def Proc.Tr : List Chan → (Proc H Msg) → Prop
   | l, .nil        => l = []
   | l, .out ch _ k => (ch.internal = true → ∃ l', l = ch :: l' ∧ Proc.Tr l' k) ∧
                       (ch.internal = false → Proc.Tr l k)
   | l, .inp ch k   => ∃ l', l = ch :: l' ∧ ∀ x, Proc.Tr l' (k x)
   | _, .par _ _    => False
 
-theorem tr_seq : ∀ (p : Proc) (l : List Chan), p.Tr l → p.seq = l := by
+theorem tr_seq : ∀ (p : (Proc H Msg)) (l : List Chan), p.Tr l → p.seq = l := by
   intro p; induction p with
   | nil => intro l h; simpa [Proc.Tr, Proc.seq] using h.symm
   | out ch v k ih =>
@@ -145,32 +147,32 @@ theorem tr_seq : ∀ (p : Proc) (l : List Chan), p.Tr l → p.seq = l := by
     intro l h
     simp only [Proc.Tr] at h
     obtain ⟨l', rfl, h'⟩ := h
-    simp [Proc.seq, ih 0 l' (h' 0)]
+    simp [Proc.seq, ih .unit l' (h' .unit)]
   | par a b _ _ => intro l h; simp [Proc.Tr] at h
 
-theorem tr_flat : ∀ (p : Proc) (l : List Chan), p.Tr l → ∀ x ∈ flat p, x = p := by
+theorem tr_flat : ∀ (p : (Proc H Msg)) (l : List Chan), p.Tr l → ∀ x ∈ flat p, x = p := by
   intro p; cases p with
   | nil => intro _ _ x hx; simp [flat] at hx
   | out ch v k => intro _ _ x hx; simpa [flat] using hx
   | inp ch k => intro _ _ x hx; simpa [flat] using hx
   | par a b => intro l h; simp [Proc.Tr] at h
 
-theorem tr_sendAll (G : Graph) (M : Model) (t v h : Nat) (l : List Chan) :
-    ∀ (ns : List Nat) (K : Proc), K.Tr l → (sendAll G M t v h ns K).Tr (ns.map (Chan.c t v) ++ l)
+theorem tr_sendAll (G : Graph XV XE) (M : Model XV XE H Msg A) (t v : Nat) (h : H) (l : List Chan) :
+    ∀ (ns : List Nat) (K : (Proc H Msg)), K.Tr l → (sendAll G M t v h ns K).Tr (ns.map (Chan.c t v) ++ l)
   | [], K, hK => by simpa [sendAll] using hK
   | u :: us, K, hK => by
     simp only [sendAll, Proc.Tr, Chan.internal, List.map_cons, List.cons_append]
     exact ⟨fun _ => ⟨_, rfl, tr_sendAll G M t v h l us K hK⟩, fun h => by cases h⟩
 
 theorem tr_recvAll (t v : Nat) (l : List Chan) :
-    ∀ (ns acc : List Nat) (K : List Nat → Proc), (∀ a, (K a).Tr l) →
+    ∀ (ns : List Nat) (acc : List Msg) (K : List Msg → (Proc H Msg)), (∀ a, (K a).Tr l) →
       (recvAll t v ns acc K).Tr (ns.map (fun u => Chan.d t u v) ++ l)
   | [], acc, K, h => by simpa [recvAll] using h acc
   | u :: us, acc, K, h => by
     simp only [recvAll, Proc.Tr, List.map_cons, List.cons_append]
     exact ⟨_, rfl, fun x => tr_recvAll t v l us _ K h⟩
 
-theorem tr_vert (G : Graph) (M : Model) : ∀ k t v h, (vert G M k t v h).Tr (vertSeq G k t v)
+theorem tr_vert (G : Graph XV XE) (M : Model XV XE H Msg A) : ∀ k t v h, (vert G M k t v h).Tr (vertSeq G k t v)
   | 0, t, v, h => by simp [vert, vertSeq, Proc.Tr]
   | k + 1, t, v, h => by
     simp only [vert, vertSeq]
@@ -185,19 +187,19 @@ theorem tr_vert (G : Graph) (M : Model) : ∀ k t v h, (vert G M k t v h).Tr (ve
 /-! ### The shape invariant -/
 
 /-- `p` is a residual of vertex `v`'s thread. -/
-def IsV (G : Graph) (L v : Nat) (p : Proc) : Prop :=
+def IsV (G : Graph XV XE) (L v : Nat) (p : (Proc H Msg)) : Prop :=
   v < G.n ∧ p.Plain ∧ ∃ pre l, p.Tr l ∧ pre ++ l = vertSeq G L 1 v
 
-def Shape (G : Graph) (L : Nat) (p : Proc) : Prop :=
-  (∃ r t j, p = CF G r t j ∧ r + t = L ∧ 1 ≤ t ∧ j < G.n) ∨
-  (∃ t v, p = Proc.out (Chan.g t v) 0 Proc.nil ∧ 1 ≤ t ∧ t < L ∧ v < G.n) ∨
-  (∃ t u v, p = relay t u v) ∨
+def Shape (G : Graph XV XE) (L : Nat) (p : (Proc H Msg)) : Prop :=
+  (∃ r t j, p = CF (H := H) (Msg := Msg) G r t j ∧ r + t = L ∧ 1 ≤ t ∧ j < G.n) ∨
+  (∃ t v, p = Proc.out (Chan.g t v) .unit Proc.nil ∧ 1 ≤ t ∧ t < L ∧ v < G.n) ∨
+  (∃ t u v, p = relay (H := H) (Msg := Msg) t u v) ∨
   (∃ t u v x, p = Proc.out (Chan.d t u v) x Proc.nil) ∨
   (∃ v, IsV G L v p)
 
-def ShapeOK (G : Graph) (L : Nat) (cs : List Proc) : Prop := ∀ p ∈ cs, Shape G L p
+def ShapeOK (G : Graph XV XE) (L : Nat) (cs : List (Proc H Msg)) : Prop := ∀ p ∈ cs, Shape G L p
 
-theorem network_shape (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
+theorem network_shape (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
     ShapeOK G L (network G M L) := by
   intro p hp
   simp only [network, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_singleton] at hp
@@ -209,7 +211,7 @@ theorem network_shape (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤
     rw [ctrl_succ]
     exact Or.inl ⟨r, 1, 0, rfl, by omega, Nat.le_refl _, hG.pos⟩
 
-theorem shape_step (G : Graph) (L : Nat) (hn : 0 < G.n) {cs cs' : List Proc}
+theorem shape_step (G : Graph XV XE) (L : Nat) (hn : 0 < G.n) {cs cs' : List (Proc H Msg)}
     (hs : ShapeOK G L cs) (st : Step cs cs') : ShapeOK G L cs' := by
   cases st with
   | comm ch v p k rest hc hc' =>
@@ -261,7 +263,7 @@ theorem shape_step (G : Graph) (L : Nat) (hn : 0 < G.n) {cs cs' : List Proc}
         have := tr_flat _ l' (h' v) x hk; subst this
         exact Or.inr (Or.inr (Or.inr (Or.inr ⟨w, hw, hpl.2 v, pre ++ [ch], l', h' v, by simpa using hpre⟩)))
 
-theorem shape_steps (G : Graph) (L : Nat) (hn : 0 < G.n) {cs cs' : List Proc}
+theorem shape_steps (G : Graph XV XE) (L : Nat) (hn : 0 < G.n) {cs cs' : List (Proc H Msg)}
     (st : Steps cs cs') (hs : ShapeOK G L cs) : ShapeOK G L cs' := by
   induction st with
   | refl => exact hs
@@ -269,7 +271,7 @@ theorem shape_steps (G : Graph) (L : Nat) (hn : 0 < G.n) {cs cs' : List Proc}
 
 /-! ### Auxiliary facts -/
 
-theorem seq_sub : ∀ (p : Proc) (z : Chan), z ∈ p.seq → z ∈ p.outs ∨ z ∈ p.ins := by
+theorem seq_sub : ∀ (p : (Proc H Msg)) (z : Chan), z ∈ p.seq → z ∈ p.outs ∨ z ∈ p.ins := by
   intro p; induction p with
   | nil => intro z h; simp [Proc.seq] at h
   | out ch v k ih =>
@@ -291,7 +293,7 @@ theorem seq_sub : ∀ (p : Proc) (z : Chan), z ∈ p.seq → z ∈ p.outs ∨ z 
     simp only [Proc.outs, Proc.ins, List.mem_cons]
     rcases h with rfl | h
     · exact Or.inr (Or.inl rfl)
-    · rcases ih 0 z h with h | h
+    · rcases ih .unit z h with h | h
       · exact Or.inl h
       · exact Or.inr (Or.inr h)
   | par a b iha ihb =>
@@ -302,7 +304,7 @@ theorem seq_sub : ∀ (p : Proc) (z : Chan), z ∈ p.seq → z ∈ p.outs ∨ z 
     · rcases iha z h with h | h <;> simp [h]
     · rcases ihb z h with h | h <;> simp [h]
 
-theorem plain_ins : ∀ (p : Proc), p.Plain → ∀ z ∈ p.ins, ownIn z ≠ Cls.Ct := by
+theorem plain_ins : ∀ (p : (Proc H Msg)), p.Plain → ∀ z ∈ p.ins, ownIn z ≠ Cls.Ct := by
   intro p; induction p with
   | nil => intro _ z h; simp [Proc.ins] at h
   | out ch v k ih => intro hp z h; exact ih hp.2 z (by simpa [Proc.ins] using h)
@@ -311,10 +313,10 @@ theorem plain_ins : ∀ (p : Proc), p.Plain → ∀ z ∈ p.ins, ownIn z ≠ Cls
     simp only [Proc.ins, List.mem_cons] at h
     rcases h with rfl | h
     · exact hp.1
-    · exact ih 0 (hp.2 0) z h
+    · exact ih .unit (hp.2 .unit) z h
   | par a b _ _ => intro hp; simp [Proc.Plain] at hp
 
-theorem mem_verts_drop (G : Graph) (i j : Nat) : i ∈ G.verts.drop j ↔ j ≤ i ∧ i < G.n := by
+theorem mem_verts_drop (G : Graph XV XE) (i j : Nat) : i ∈ G.verts.drop j ↔ j ≤ i ∧ i < G.n := by
   constructor
   · intro h
     obtain ⟨m, hm, e⟩ := List.mem_iff_getElem.1 h
@@ -323,26 +325,26 @@ theorem mem_verts_drop (G : Graph) (i j : Nat) : i ∈ G.verts.drop j ↔ j ≤ 
   · rintro ⟨h1, h2⟩
     exact List.mem_iff_getElem.2 ⟨i - j, by simp [Graph.verts]; omega, by simp [Graph.verts]; omega⟩
 
-theorem Kc_outs (G : Graph) (r t : Nat) : (Kc G r t).outs = ctrlOuts G (r + 1) t := by
+theorem Kc_outs (G : Graph XV XE) (r t : Nat) : (Kc (H := H) (Msg := Msg) G r t).outs = ctrlOuts G (r + 1) t := by
   unfold Kc; by_cases hr : r = 0
   · simp [hr, ctrlOuts, Proc.outs]
   · simp [hr, ctrlOuts, parAll_outs, List.flatMap_append, List.flatMap_map, Proc.outs, ctrl_outs,
       flatMap_singleton']
 
-theorem Kc_ins (G : Graph) (r t : Nat) : (Kc G r t).ins = ctrlIns G r (t + 1) := by
+theorem Kc_ins (G : Graph XV XE) (r t : Nat) : (Kc (H := H) (Msg := Msg) G r t).ins = ctrlIns G r (t + 1) := by
   unfold Kc; by_cases hr : r = 0
   · simp [hr, ctrlIns, Proc.ins]
   · simp [hr, parAll_ins, List.flatMap_append, List.flatMap_map, Proc.ins, ctrl_ins]
 
-theorem CF_outs (G : Graph) (r t j : Nat) : (CF G r t j).outs = ctrlOuts G (r + 1) t := by
+theorem CF_outs (G : Graph XV XE) (r t j : Nat) : (CF (H := H) (Msg := Msg) G r t j).outs = ctrlOuts G (r + 1) t := by
   unfold CF; rw [ackAll_outs, Kc_outs]
 
-theorem CF_ins (G : Graph) (r t j : Nat) :
-    (CF G r t j).ins = (G.verts.drop j).map (Chan.q t) ++ ctrlIns G r (t + 1) := by
+theorem CF_ins (G : Graph XV XE) (r t j : Nat) :
+    (CF (H := H) (Msg := Msg) G r t j).ins = (G.verts.drop j).map (Chan.q t) ++ ctrlIns G r (t + 1) := by
   unfold CF; rw [ackAll_ins, Kc_ins]
 
-theorem CF_has_last (G : Graph) {L r t j : Nat} (hrt : r + t = L) (hj : j < G.n) :
-    Chan.q L (G.n - 1) ∈ (CF G r t j).ins := by
+theorem CF_has_last (G : Graph XV XE) {L r t j : Nat} (hrt : r + t = L) (hj : j < G.n) :
+    Chan.q L (G.n - 1) ∈ (CF (H := H) (Msg := Msg) G r t j).ins := by
   rw [CF_ins, List.mem_append]
   by_cases hr : r = 0
   · left
@@ -352,24 +354,24 @@ theorem CF_has_last (G : Graph) {L r t j : Nat} (hrt : r + t = L) (hj : j < G.n)
   · right
     exact (mem_ctrlIns G r (t + 1) _).2 ⟨L, G.n - 1, by omega, by omega, by omega, rfl⟩
 
-theorem mem_vertSeq_sub (G : Graph) (M : Model) (k t v : Nat) (b : Chan)
+theorem mem_vertSeq_sub (G : Graph XV XE) (M : Model XV XE H Msg A) (k t v : Nat) (b : Chan)
     (h : b ∈ vertSeq G k t v) : b ∈ vertOuts G k t v ∨ b ∈ vertIns G k t v := by
-  rw [← vert_seq G M k t v 0] at h
-  rw [← vert_outs G M k t v 0, ← vert_ins G M k t v 0]
+  rw [← vert_seq G M k t v (M.ι (G.vattr 0))] at h
+  rw [← vert_outs G M k t v (M.ι (G.vattr 0)), ← vert_ins G M k t v (M.ι (G.vattr 0))]
   exact seq_sub _ _ h
 
-theorem vertSeq_of_outs (G : Graph) (M : Model) (k t v : Nat) (b : Chan)
+theorem vertSeq_of_outs (G : Graph XV XE) (M : Model XV XE H Msg A) (k t v : Nat) (b : Chan)
     (h : b ∈ vertOuts G k t v) (hb : b.internal = true) : b ∈ vertSeq G k t v := by
-  rw [← vert_seq G M k t v 0]; rw [← vert_outs G M k t v 0] at h
+  rw [← vert_seq G M k t v (M.ι (G.vattr 0))]; rw [← vert_outs G M k t v (M.ι (G.vattr 0))] at h
   exact outs_seq _ _ h hb
 
-theorem vertSeq_of_ins (G : Graph) (M : Model) (k t v : Nat) (b : Chan)
+theorem vertSeq_of_ins (G : Graph XV XE) (M : Model XV XE H Msg A) (k t v : Nat) (b : Chan)
     (h : b ∈ vertIns G k t v) (hb : b.internal = true) : b ∈ vertSeq G k t v := by
-  rw [← vert_seq G M k t v 0]; rw [← vert_ins G M k t v 0] at h
+  rw [← vert_seq G M k t v (M.ι (G.vattr 0))]; rw [← vert_ins G M k t v (M.ι (G.vattr 0))] at h
   exact ins_seq _ _ h hb
 
 /-- Members of vertex `v`'s static thread: kind, owner and tie bound. -/
-theorem vs_cases (G : Graph) (M : Model) (hG : G.Wf) (k t v : Nat) (hv : v < G.n) (b : Chan)
+theorem vs_cases (G : Graph XV XE) (M : Model XV XE H Msg A) (hG : G.Wf) (k t v : Nat) (hv : v < G.n) (b : Chan)
     (h : b ∈ vertSeq G k t v) (hb : b.internal = true) :
     b.tie G < G.n ∧ ((∃ s u, b = Chan.c s v u) ∨ (∃ s, b = Chan.q s v) ∨
       (∃ s u, b = Chan.d s u v) ∨ (∃ s, b = Chan.g s v)) := by
@@ -396,16 +398,16 @@ theorem flatMap_unique {α β : Type} (f : α → List β) :
     · exact flatMap_unique f as h2 x hx' y hy' z zx zy
 
 /-- A step with its channel made explicit. -/
-theorem step_ch {cs cs' : List Proc} (hU : CfgUnif cs) {ch : Chan} {v : Nat} {p : Proc}
-    {k : Nat → Proc} {rest : List Proc}
+theorem step_ch {cs cs' : List (Proc H Msg)} (hU : CfgUnif cs) {ch : Chan} {v : Val H Msg} {p : (Proc H Msg)}
+    {k : Val H Msg → (Proc H Msg)} {rest : List (Proc H Msg)}
     (h1 : List.Perm cs (Proc.out ch v p :: Proc.inp ch k :: rest))
     (h2 : List.Perm cs' (rest ++ flat p ++ flat (k v))) :
     (cs.flatMap Proc.outs).Perm (ch :: cs'.flatMap Proc.outs) ∧
     (cs.flatMap Proc.ins).Perm (ch :: cs'.flatMap Proc.ins) := by
   have hU1 : ∀ q ∈ (Proc.out ch v p :: Proc.inp ch k :: rest), q.Unif :=
     fun q hq => hU q (h1.mem_iff.mpr hq)
-  obtain ⟨hk1, hk2, hk3⟩ : (∀ x, (k x).Unif) ∧ (∀ x, (k x).outs = (k 0).outs) ∧
-      (∀ x, (k x).ins = (k 0).ins) := by
+  obtain ⟨hk1, hk2, hk3⟩ : (∀ x, (k x).Unif) ∧ (∀ x, (k x).outs = (k .unit).outs) ∧
+      (∀ x, (k x).ins = (k .unit).ins) := by
     simpa [Proc.Unif] using hU1 (Proc.inp ch k) (by simp)
   have key : ∀ P K R : List Chan, (P ++ (K ++ R)).Perm (R ++ P ++ K) := by
     intro P K R
@@ -426,12 +428,12 @@ theorem step_ch {cs cs' : List Proc} (hU : CfgUnif cs) {ch : Chan} {v : Nat} {p 
     refine List.Perm.trans ?_ (List.Perm.cons ch e2.symm)
     exact List.Perm.cons ch (by simpa using key _ _ _)
 
-theorem steps_snoc {a b c : List Proc} (h : Steps a b) (st : Step b c) : Steps a c := by
+theorem steps_snoc {a b c : List (Proc H Msg)} (h : Steps a b) (st : Step b c) : Steps a c := by
   induction h with
   | refl => exact Steps.head st (Steps.refl _)
   | head s _ ih => exact Steps.head s (ih st)
 
-theorem steps_split {a b : List Proc} (hs : Steps a b) (z : Chan)
+theorem steps_split {a b : List (Proc H Msg)} (hs : Steps a b) (z : Chan)
     (h1 : z ∈ a.flatMap Proc.ins) (h2 : z ∉ b.flatMap Proc.ins) :
     ∃ c c', Steps a c ∧ Step c c' ∧ Steps c' b ∧
       z ∈ c.flatMap Proc.ins ∧ z ∉ c'.flatMap Proc.ins := by
@@ -446,7 +448,7 @@ theorem steps_split {a b : List Proc} (hs : Steps a b) (z : Chan)
 
 /-! ### Locating the thread that owns a pending channel -/
 
-theorem locate_out (G : Graph) (L : Nat) {Y : Proc} {z : Chan} (hY : Shape G L Y)
+theorem locate_out (G : Graph XV XE) (L : Nat) {Y : (Proc H Msg)} {z : Chan} (hY : Shape G L Y)
     (hz : z ∈ Y.outs) (h1 : ∀ s v, z ≠ Chan.g s v) (h2 : ∀ s u v, z ≠ Chan.d s u v) :
     ∃ w, IsV G L w Y := by
   rcases hY with ⟨r, t, j, rfl, _⟩ | ⟨t, v, rfl, _⟩ | ⟨t, u, v, rfl⟩ | ⟨t, u, v, x, rfl⟩ | h
@@ -458,7 +460,7 @@ theorem locate_out (G : Graph) (L : Nat) {Y : Proc} {z : Chan} (hY : Shape G L Y
   · simp [Proc.outs] at hz; exact absurd hz (h2 _ _ _)
   · exact h
 
-theorem locate_in (G : Graph) (L : Nat) {Y : Proc} {z : Chan} (hY : Shape G L Y)
+theorem locate_in (G : Graph XV XE) (L : Nat) {Y : (Proc H Msg)} {z : Chan} (hY : Shape G L Y)
     (hz : z ∈ Y.ins) (h1 : ∀ s v, z ≠ Chan.q s v) (h2 : ∀ s u v, z ≠ Chan.c s u v) :
     ∃ w, IsV G L w Y := by
   rcases hY with ⟨r, t, j, rfl, _⟩ | ⟨t, v, rfl, _⟩ | ⟨t, u, v, rfl⟩ | ⟨t, u, v, x, rfl⟩ | h
@@ -475,7 +477,7 @@ theorem locate_in (G : Graph) (L : Nat) {Y : Proc} {z : Chan} (hY : Shape G L Y)
 
 /-! ### The configuration just before the last acknowledgement of round `t` -/
 
-structure AtAck (G : Graph) (L t r : Nat) (c : List Proc) : Prop where
+structure AtAck (G : Graph XV XE) (L t r : Nat) (c : List (Proc H Msg)) : Prop where
   hG   : G.Wfp
   hrt  : r + t = L
   ht   : 1 ≤ t
@@ -484,10 +486,10 @@ structure AtAck (G : Graph) (L t r : Nat) (c : List Proc) : Prop where
   hS   : ShapeOK G L c
   hsub : ∀ z ∈ c.flatMap Proc.outs, z ∈ netOuts G L
   hO   : ∃ val p, Proc.out (Chan.q t (G.n - 1)) val p ∈ c
-  hX   : CF G r t (G.n - 1) ∈ c
+  hX   : CF (H := H) (Msg := Msg) G r t (G.n - 1) ∈ c
 
 /-- All earlier acknowledgements of round `t` have been consumed. -/
-theorem AtAck.acks_done {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L t r c)
+theorem AtAck.acks_done {G : Graph XV XE} {L t r : Nat} {c : List (Proc H Msg)} (h : AtAck G L t r c)
     (j : Nat) (hj : j < G.n - 1) : Chan.q t j ∉ c.flatMap Proc.outs := by
   intro hq
   have hq' := (h.hP.2.2.1 _ rfl).1 hq
@@ -495,7 +497,7 @@ theorem AtAck.acks_done {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L
   have hn := h.hG.pos
   rcases h.hS Y hYc with ⟨r', t', j', rfl, hrt', _, hj'⟩ | ⟨t', v, rfl, _⟩ | ⟨t', u, v, rfl⟩ |
     ⟨t', u, v, x, rfl⟩ | ⟨w, _, hpl, _⟩
-  · have e : CF G r' t' j' = CF G r t (G.n - 1) :=
+  · have e : CF (H := H) (Msg := Msg) G r' t' j' = CF (H := H) (Msg := Msg) G r t (G.n - 1) :=
       flatMap_unique Proc.ins c h.hP.1.2.2 _ hYc _ h.hX _ (CF_has_last G hrt' hj')
         (CF_has_last G h.hrt (by omega))
     rw [e, CF_ins, List.mem_append] at hY
@@ -511,8 +513,8 @@ theorem AtAck.acks_done {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L
   · exact plain_ins Y hpl _ hY rfl
 
 /-- Downward closure: no vertex thread still holds a channel below the round-`t` acks. -/
-theorem AtAck.lower {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L t r c) (M : Model)
-    {Y : Proc} (hYc : Y ∈ c) {w : Nat} (hV : IsV G L w Y) {z : Chan} (hzY : z ∈ Y.seq)
+theorem AtAck.lower {G : Graph XV XE} {L t r : Nat} {c : List (Proc H Msg)} (h : AtAck G L t r c) (M : Model XV XE H Msg A)
+    {Y : (Proc H Msg)} (hYc : Y ∈ c) {w : Nat} (hV : IsV G L w Y) {z : Chan} (hzY : z ∈ Y.seq)
     (hzi : z.internal = true) (hzt : z.tk < 4 * t + 2) : False := by
   obtain ⟨hw, hpl, pre, l, htr, hpre⟩ := hV
   have hseq := tr_seq Y l htr
@@ -550,11 +552,11 @@ theorem AtAck.lower {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L t r
     · exact plain_ins Y hpl _ hq rfl
 
 /-- Upward closure: everything after the release `g t w` in vertex `w`'s thread is pending. -/
-theorem AtAck.upper {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L t r c) (M : Model)
+theorem AtAck.upper {G : Graph XV XE} {L t r : Nat} {c : List (Proc H Msg)} (h : AtAck G L t r c) (M : Model XV XE H Msg A)
     {w : Nat} (hw : w < G.n) {z : Chan} (hzS : z ∈ vertSeq G L 1 w) (hzi : z.internal = true)
     (hzt : 4 * t + 3 < z.tk) : z ∈ c.flatMap Proc.outs := by
   have hG := h.hG
-  have hgX : Chan.g t w ∈ (CF G r t (G.n - 1)).outs := by
+  have hgX : Chan.g t w ∈ (CF (H := H) (Msg := Msg) G r t (G.n - 1)).outs := by
     rw [CF_outs]
     exact (mem_ctrlOuts G _ _ _).2 ⟨t, w, Nat.le_refl _, by have := h.hr; omega, hw, rfl⟩
   have hgo : Chan.g t w ∈ c.flatMap Proc.outs := List.mem_flatMap.2 ⟨_, h.hX, hgX⟩
@@ -587,7 +589,7 @@ theorem AtAck.upper {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L t r
     · exact (h.hP.2.2.1 _ hzi).2 (List.mem_flatMap.2 ⟨Y, hYc, hz⟩)
 
 /-- Exact pending set just before the last acknowledgement of round `t`. -/
-theorem AtAck.pending {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L t r c) (M : Model)
+theorem AtAck.pending {G : Graph XV XE} {L t r : Nat} {c : List (Proc H Msg)} (h : AtAck G L t r c) (M : Model XV XE H Msg A)
     (z : Chan) (hzi : z.internal = true) :
     z ∈ c.flatMap Proc.outs ↔
       z ∈ netOuts G L ∧ (z = Chan.q t (G.n - 1) ∨ 4 * t + 3 ≤ z.tk) := by
@@ -685,8 +687,8 @@ theorem AtAck.pending {G : Graph} {L t r : Nat} {c : List Proc} (h : AtAck G L t
 /-- For `1 ≤ t < L`, every run to a terminal configuration passes through a configuration `c'`
 whose pending internal channels are exactly the releases `g t v` and all channels of rounds
 `> t`, and in which every component only ever emits the values prescribed by the MPNN. -/
-theorem network_boundary (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {t : Nat} (ht : 1 ≤ t) (htL : t < L) {fin : List Proc}
+theorem network_boundary (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {t : Nat} (ht : 1 ≤ t) (htL : t < L) {fin : List (Proc H Msg)}
     (hs : Steps (network G M L) fin) (hT : Terminal fin) :
     ∃ c', Steps (network G M L) c' ∧ Steps c' fin ∧
       (∀ z : Chan, z.internal = true →
@@ -712,7 +714,7 @@ theorem network_boundary (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 
     subst hch
     have hO : Proc.out (Chan.q t (G.n - 1)) v p ∈ c := h1.mem_iff.2 (by simp)
     have hI : Proc.inp (Chan.q t (G.n - 1)) k ∈ c := h1.mem_iff.2 (by simp)
-    have hX : ∃ r, r + t = L ∧ CF G r t (G.n - 1) ∈ c := by
+    have hX : ∃ r, r + t = L ∧ CF (H := H) (Msg := Msg) G r t (G.n - 1) ∈ c := by
       rcases hSc _ hI with ⟨r', t', j', e, hrt', _, hj'⟩ | ⟨t', w, e, _⟩ | ⟨t', u, w, e⟩ |
         ⟨t', u, w, x, e⟩ | ⟨w, _, hpl, _⟩
       · have e' := e

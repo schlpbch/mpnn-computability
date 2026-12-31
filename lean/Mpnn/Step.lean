@@ -8,21 +8,23 @@ reflexive-transitive closure.
 -/
 namespace Mpnn
 
-inductive Step : List Proc → List Proc → Prop
-  | comm {cs cs' : List Proc} (ch : Chan) (v : Nat) (p : Proc) (k : Nat → Proc)
-      (rest : List Proc) :
+variable {XV XE H Msg A : Type}
+
+inductive Step : List (Proc H Msg) → List (Proc H Msg) → Prop
+  | comm {cs cs' : List (Proc H Msg)} (ch : Chan) (v : Val H Msg) (p : (Proc H Msg)) (k : Val H Msg → (Proc H Msg))
+      (rest : List (Proc H Msg)) :
       List.Perm cs (Proc.out ch v p :: Proc.inp ch k :: rest) →
       List.Perm cs' (rest ++ flat p ++ flat (k v)) →
       Step cs cs'
 
-inductive Steps : List Proc → List Proc → Prop
-  | refl (cs : List Proc) : Steps cs cs
-  | head {a b c : List Proc} : Step a b → Steps b c → Steps a c
+inductive Steps : List (Proc H Msg) → List (Proc H Msg) → Prop
+  | refl (cs : List (Proc H Msg)) : Steps cs cs
+  | head {a b c : List (Proc H Msg)} : Step a b → Steps b c → Steps a c
 
 /-- No step is possible. -/
-def Terminal (cs : List Proc) : Prop := ∀ cs', ¬ Step cs cs'
+def Terminal (cs : List (Proc H Msg)) : Prop := ∀ cs', ¬ Step cs cs'
 
-theorem Step.perm_left {a a' b : List Proc} (h : List.Perm a a') : Step a' b → Step a b
+theorem Step.perm_left {a a' b : List (Proc H Msg)} (h : List.Perm a a') : Step a' b → Step a b
   | .comm ch v p k rest h1 h2 => .comm ch v p k rest (h.trans h1) h2
 
 /-! ### Soundness of the executable scheduler -/
@@ -52,7 +54,7 @@ theorem pick_perm {α β : Type} (f : α → Option β) :
         exact ⟨y, hy, (List.Perm.cons x hperm).trans (List.Perm.swap x y r').symm⟩
 
 theorem stepAux_sound :
-    ∀ (l pre : List Proc) (cs' : List Proc), stepAux pre l = some cs' → Step (pre ++ l) cs'
+    ∀ (l pre : List (Proc H Msg)) (cs' : List (Proc H Msg)), stepAux pre l = some cs' → Step (pre ++ l) cs'
   | [], pre, cs', h => by simp [stepAux] at h
   | x :: xs, pre, cs', h => by
     have ih := stepAux_sound xs
@@ -87,10 +89,10 @@ theorem stepAux_sound :
       simp only [stepAux] at h
       simpa using ih (pre ++ [Proc.par p q]) cs' h
 
-theorem stepOnce_sound {cs cs' : List Proc} (h : stepOnce cs = some cs') : Step cs cs' := by
+theorem stepOnce_sound {cs cs' : List (Proc H Msg)} (h : stepOnce cs = some cs') : Step cs cs' := by
   simpa using stepAux_sound cs [] cs' h
 
-theorem runCount_sound : ∀ (fuel n : Nat) (cs : List Proc), Steps cs (runCount fuel n cs).2
+theorem runCount_sound : ∀ (fuel n : Nat) (cs : List (Proc H Msg)), Steps cs (runCount fuel n cs).2
   | 0, n, cs => by simp [runCount]; exact Steps.refl _
   | fuel + 1, n, cs => by
     unfold runCount
@@ -101,7 +103,7 @@ theorem runCount_sound : ∀ (fuel n : Nat) (cs : List Proc), Steps cs (runCount
 /-! ### Terminal configurations -/
 
 /-- A configuration consisting only of final outputs has no step. -/
-theorem finished_terminal {cs : List Proc} (h : finished cs = true) : Terminal cs := by
+theorem finished_terminal {cs : List (Proc H Msg)} (h : finished cs = true) : Terminal cs := by
   intro cs' hs
   cases hs with
   | comm ch v p k rest h1 _ =>

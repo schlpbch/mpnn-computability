@@ -14,16 +14,18 @@ Main results (for a simple graph, i.e. duplicate-free neighbour lists):
 -/
 namespace Mpnn
 
-def Proc.outs : Proc → List Chan
+variable {XV XE H Msg A : Type}
+
+def Proc.outs : (Proc H Msg) → List Chan
   | .nil        => []
   | .out ch _ k => ch :: k.outs
-  | .inp _ k    => (k 0).outs
+  | .inp _ k    => (k .unit).outs
   | .par p q    => p.outs ++ q.outs
 
-def Proc.ins : Proc → List Chan
+def Proc.ins : (Proc H Msg) → List Chan
   | .nil        => []
   | .out _ _ k  => k.ins
-  | .inp ch k   => ch :: (k 0).ins
+  | .inp ch k   => ch :: (k .unit).ins
   | .par p q    => p.ins ++ q.ins
 
 /-! ### Generic list lemmas -/
@@ -65,51 +67,51 @@ theorem flatMap_flatMap' {α β γ : Type} (f : α → List β) (g : β → List
 
 /-! ### Closed forms of the channel lists -/
 
-def vertOuts (G : Graph) : Nat → Nat → Nat → List Chan
+def vertOuts (G : Graph XV XE) : Nat → Nat → Nat → List Chan
   | 0,     _, _ => []
   | k + 1, t, v =>
     (G.nbrs v).map (Chan.c t v) ++
       Chan.q t v :: (if k = 0 then [Chan.o v] else vertOuts G k (t + 1) v)
 
-def vertIns (G : Graph) : Nat → Nat → Nat → List Chan
+def vertIns (G : Graph XV XE) : Nat → Nat → Nat → List Chan
   | 0,     _, _ => []
   | k + 1, t, v =>
     (G.nbrs v).map (fun u => Chan.d t u v) ++
       (if k = 0 then [] else Chan.g t v :: vertIns G k (t + 1) v)
 
-def ctrlOuts (G : Graph) : Nat → Nat → List Chan
+def ctrlOuts (G : Graph XV XE) : Nat → Nat → List Chan
   | 0,     _ => []
   | r + 1, t => if r = 0 then [] else G.verts.map (Chan.g t) ++ ctrlOuts G r (t + 1)
 
-def ctrlIns (G : Graph) : Nat → Nat → List Chan
+def ctrlIns (G : Graph XV XE) : Nat → Nat → List Chan
   | 0,     _ => []
   | r + 1, t => G.verts.map (Chan.q t) ++ (if r = 0 then [] else ctrlIns G r (t + 1))
 
 /-! ### The translation produces exactly these channel lists -/
 
-theorem sendAll_outs (G : Graph) (M : Model) (t v h : Nat) :
-    ∀ (ns : List Nat) (K : Proc), (sendAll G M t v h ns K).outs = ns.map (Chan.c t v) ++ K.outs
+theorem sendAll_outs (G : Graph XV XE) (M : Model XV XE H Msg A) (t v : Nat) (h : H) :
+    ∀ (ns : List Nat) (K : (Proc H Msg)), (sendAll G M t v h ns K).outs = ns.map (Chan.c t v) ++ K.outs
   | [], K => by simp [sendAll]
   | u :: us, K => by simp [sendAll, Proc.outs, sendAll_outs G M t v h us K]
 
-theorem sendAll_ins (G : Graph) (M : Model) (t v h : Nat) :
-    ∀ (ns : List Nat) (K : Proc), (sendAll G M t v h ns K).ins = K.ins
+theorem sendAll_ins (G : Graph XV XE) (M : Model XV XE H Msg A) (t v : Nat) (h : H) :
+    ∀ (ns : List Nat) (K : (Proc H Msg)), (sendAll G M t v h ns K).ins = K.ins
   | [], K => by simp [sendAll]
   | u :: us, K => by simp [sendAll, Proc.ins, sendAll_ins G M t v h us K]
 
 theorem recvAll_outs (t v : Nat) (X : List Chan) :
-    ∀ (ns acc : List Nat) (K : List Nat → Proc), (∀ a, (K a).outs = X) →
+    ∀ (ns : List Nat) (acc : List Msg) (K : List Msg → (Proc H Msg)), (∀ a, (K a).outs = X) →
       (recvAll t v ns acc K).outs = X
   | [], acc, K, h => by simp [recvAll, h]
   | u :: us, acc, K, h => by simp [recvAll, Proc.outs, recvAll_outs t v X us _ K h]
 
 theorem recvAll_ins (t v : Nat) (Y : List Chan) :
-    ∀ (ns acc : List Nat) (K : List Nat → Proc), (∀ a, (K a).ins = Y) →
+    ∀ (ns : List Nat) (acc : List Msg) (K : List Msg → (Proc H Msg)), (∀ a, (K a).ins = Y) →
       (recvAll t v ns acc K).ins = ns.map (fun u => Chan.d t u v) ++ Y
   | [], acc, K, h => by simp [recvAll, h]
   | u :: us, acc, K, h => by simp [recvAll, Proc.ins, recvAll_ins t v Y us _ K h]
 
-theorem vert_outs (G : Graph) (M : Model) :
+theorem vert_outs (G : Graph XV XE) (M : Model XV XE H Msg A) :
     ∀ k t v h, (vert G M k t v h).outs = vertOuts G k t v
   | 0, t, v, h => by simp [vert, vertOuts, Proc.outs]
   | k + 1, t, v, h => by
@@ -121,7 +123,7 @@ theorem vert_outs (G : Graph) (M : Model) :
       · simp [hk, Proc.outs]
       · simp [hk, Proc.outs, vert_outs G M k (t + 1) v]
 
-theorem vert_ins (G : Graph) (M : Model) :
+theorem vert_ins (G : Graph XV XE) (M : Model XV XE H Msg A) :
     ∀ k t v h, (vert G M k t v h).ins = vertIns G k t v
   | 0, t, v, h => by simp [vert, vertIns, Proc.ins]
   | k + 1, t, v, h => by
@@ -133,24 +135,24 @@ theorem vert_ins (G : Graph) (M : Model) :
       · simp [hk, Proc.ins]
       · simp [hk, Proc.ins, vert_ins G M k (t + 1) v]
 
-theorem parAll_outs : ∀ l : List Proc, (parAll l).outs = l.flatMap Proc.outs
+theorem parAll_outs : ∀ l : List (Proc H Msg), (parAll l).outs = l.flatMap Proc.outs
   | [] => by simp [parAll, Proc.outs]
   | p :: ps => by simp [parAll, Proc.outs, parAll_outs ps]
 
-theorem parAll_ins : ∀ l : List Proc, (parAll l).ins = l.flatMap Proc.ins
+theorem parAll_ins : ∀ l : List (Proc H Msg), (parAll l).ins = l.flatMap Proc.ins
   | [] => by simp [parAll, Proc.ins]
   | p :: ps => by simp [parAll, Proc.ins, parAll_ins ps]
 
-theorem ackAll_outs (t : Nat) : ∀ (vs : List Nat) (K : Proc), (ackAll t vs K).outs = K.outs
+theorem ackAll_outs (t : Nat) : ∀ (vs : List Nat) (K : (Proc H Msg)), (ackAll t vs K).outs = K.outs
   | [], K => by simp [ackAll]
   | v :: vs, K => by simp [ackAll, Proc.outs, ackAll_outs t vs K]
 
 theorem ackAll_ins (t : Nat) :
-    ∀ (vs : List Nat) (K : Proc), (ackAll t vs K).ins = vs.map (Chan.q t) ++ K.ins
+    ∀ (vs : List Nat) (K : (Proc H Msg)), (ackAll t vs K).ins = vs.map (Chan.q t) ++ K.ins
   | [], K => by simp [ackAll]
   | v :: vs, K => by simp [ackAll, Proc.ins, ackAll_ins t vs K]
 
-theorem ctrl_outs (G : Graph) : ∀ r t, (ctrl G r t).outs = ctrlOuts G r t
+theorem ctrl_outs (G : Graph XV XE) : ∀ r t, (ctrl (H := H) (Msg := Msg) G r t).outs = ctrlOuts G r t
   | 0, t => by simp [ctrl, ctrlOuts, Proc.outs]
   | r + 1, t => by
     simp only [ctrl]
@@ -160,7 +162,7 @@ theorem ctrl_outs (G : Graph) : ∀ r t, (ctrl G r t).outs = ctrlOuts G r t
     · simp [hr, ctrlOuts, parAll_outs, Proc.outs, List.flatMap_map, Function.comp_def,
         flatMap_singleton', ctrl_outs G r (t + 1)]
 
-theorem ctrl_ins (G : Graph) : ∀ r t, (ctrl G r t).ins = ctrlIns G r t
+theorem ctrl_ins (G : Graph XV XE) : ∀ r t, (ctrl (H := H) (Msg := Msg) G r t).ins = ctrlIns G r t
   | 0, t => by simp [ctrl, ctrlIns, Proc.ins]
   | r + 1, t => by
     simp only [ctrl]
@@ -172,7 +174,7 @@ theorem ctrl_ins (G : Graph) : ∀ r t, (ctrl G r t).ins = ctrlIns G r t
 
 /-! ### Which channels can occur (round lower bounds) -/
 
-theorem vertOuts_shape (G : Graph) (v : Nat) : ∀ k t ch, ch ∈ vertOuts G k t v →
+theorem vertOuts_shape (G : Graph XV XE) (v : Nat) : ∀ k t ch, ch ∈ vertOuts G k t v →
     (∃ s u, t ≤ s ∧ ch = Chan.c s v u) ∨ (∃ s, t ≤ s ∧ ch = Chan.q s v) ∨ ch = Chan.o v
   | 0, t, ch, h => by simp [vertOuts] at h
   | k + 1, t, ch, h => by
@@ -188,7 +190,7 @@ theorem vertOuts_shape (G : Graph) (v : Nat) : ∀ k t ch, ch ∈ vertOuts G k t
         · exact Or.inr (Or.inl ⟨s, by omega, e⟩)
         · exact Or.inr (Or.inr e)
 
-theorem vertIns_shape (G : Graph) (v : Nat) : ∀ k t ch, ch ∈ vertIns G k t v →
+theorem vertIns_shape (G : Graph XV XE) (v : Nat) : ∀ k t ch, ch ∈ vertIns G k t v →
     (∃ s u, t ≤ s ∧ ch = Chan.d s u v) ∨ (∃ s, t ≤ s ∧ ch = Chan.g s v)
   | 0, t, ch, h => by simp [vertIns] at h
   | k + 1, t, ch, h => by
@@ -204,7 +206,7 @@ theorem vertIns_shape (G : Graph) (v : Nat) : ∀ k t ch, ch ∈ vertIns G k t v
           · exact Or.inl ⟨s, u, by omega, e⟩
           · exact Or.inr ⟨s, by omega, e⟩
 
-theorem ctrlOuts_shape (G : Graph) : ∀ r t ch, ch ∈ ctrlOuts G r t →
+theorem ctrlOuts_shape (G : Graph XV XE) : ∀ r t ch, ch ∈ ctrlOuts G r t →
     ∃ s v, t ≤ s ∧ ch = Chan.g s v
   | 0, t, ch, h => by simp [ctrlOuts] at h
   | r + 1, t, ch, h => by
@@ -216,7 +218,7 @@ theorem ctrlOuts_shape (G : Graph) : ∀ r t ch, ch ∈ ctrlOuts G r t →
       · obtain ⟨s, v, hs, e⟩ := ctrlOuts_shape G r (t + 1) ch h
         exact ⟨s, v, by omega, e⟩
 
-theorem ctrlIns_shape (G : Graph) : ∀ r t ch, ch ∈ ctrlIns G r t →
+theorem ctrlIns_shape (G : Graph XV XE) : ∀ r t ch, ch ∈ ctrlIns G r t →
     ∃ s v, t ≤ s ∧ ch = Chan.q s v
   | 0, t, ch, h => by simp [ctrlIns] at h
   | r + 1, t, ch, h => by
@@ -231,7 +233,7 @@ theorem ctrlIns_shape (G : Graph) : ∀ r t ch, ch ∈ ctrlIns G r t →
 
 /-! ### Duplicate-freeness of each component -/
 
-theorem vertOuts_nodup (G : Graph) (v : Nat) (hn : (G.nbrs v).Nodup) :
+theorem vertOuts_nodup (G : Graph XV XE) (v : Nat) (hn : (G.nbrs v).Nodup) :
     ∀ k t, (vertOuts G k t v).Nodup
   | 0, t => by simp [vertOuts]
   | k + 1, t => by
@@ -262,7 +264,7 @@ theorem vertOuts_nodup (G : Graph) (v : Nat) (hn : (G.nbrs v).Nodup) :
           · subst e; simp at hab
           · subst e; simp at hab
 
-theorem vertIns_nodup (G : Graph) (v : Nat) (hn : (G.nbrs v).Nodup) :
+theorem vertIns_nodup (G : Graph XV XE) (v : Nat) (hn : (G.nbrs v).Nodup) :
     ∀ k t, (vertIns G k t v).Nodup
   | 0, t => by simp [vertIns]
   | k + 1, t => by
@@ -290,9 +292,9 @@ theorem vertIns_nodup (G : Graph) (v : Nat) (hn : (G.nbrs v).Nodup) :
           · subst e; simp at hab; omega
           · subst e; simp at hab
 
-theorem verts_nodup (G : Graph) : G.verts.Nodup := List.nodup_range
+theorem verts_nodup (G : Graph XV XE) : G.verts.Nodup := List.nodup_range
 
-theorem ctrlOuts_nodup (G : Graph) : ∀ r t, (ctrlOuts G r t).Nodup
+theorem ctrlOuts_nodup (G : Graph XV XE) : ∀ r t, (ctrlOuts G r t).Nodup
   | 0, t => by simp [ctrlOuts]
   | r + 1, t => by
     by_cases hr : r = 0
@@ -306,7 +308,7 @@ theorem ctrlOuts_nodup (G : Graph) : ∀ r t, (ctrlOuts G r t).Nodup
       obtain ⟨s, v', hs, e⟩ := ctrlOuts_shape G r (t + 1) b hb
       subst e; simp at hab; omega
 
-theorem ctrlIns_nodup (G : Graph) : ∀ r t, (ctrlIns G r t).Nodup
+theorem ctrlIns_nodup (G : Graph XV XE) : ∀ r t, (ctrlIns G r t).Nodup
   | 0, t => by simp [ctrlIns]
   | r + 1, t => by
     simp only [ctrlIns]
@@ -324,10 +326,10 @@ theorem ctrlIns_nodup (G : Graph) : ∀ r t, (ctrlIns G r t).Nodup
         subst e; simp at hab; omega
 
 /-- A simple graph: duplicate-free neighbour lists. -/
-structure Graph.Simple (G : Graph) : Prop where
+structure Graph.Simple (G : Graph XV XE) : Prop where
   nodup : ∀ v, (G.nbrs v).Nodup
 
-theorem edges_nodup (G : Graph) (hG : G.Simple) : G.edges.Nodup := by
+theorem edges_nodup (G : Graph XV XE) (hG : G.Simple) : G.edges.Nodup := by
   unfold Graph.edges
   refine nodup_flatMap' _ _ (verts_nodup G) ?_ ?_
   · intro u _
@@ -339,27 +341,27 @@ theorem edges_nodup (G : Graph) (hG : G.Simple) : G.edges.Nodup := by
 
 /-! ### The whole network -/
 
-def netOuts (G : Graph) (L : Nat) : List Chan :=
+def netOuts (G : Graph XV XE) (L : Nat) : List Chan :=
   G.verts.flatMap (fun v => vertOuts G L 1 v) ++
   (List.range L).flatMap (fun i => G.edges.map fun e => Chan.d (i + 1) e.1 e.2) ++
   ctrlOuts G L 1
 
-def netIns (G : Graph) (L : Nat) : List Chan :=
+def netIns (G : Graph XV XE) (L : Nat) : List Chan :=
   G.verts.flatMap (fun v => vertIns G L 1 v) ++
   (List.range L).flatMap (fun i => G.edges.map fun e => Chan.c (i + 1) e.1 e.2) ++
   ctrlIns G L 1
 
-theorem network_outs (G : Graph) (M : Model) (L : Nat) :
+theorem network_outs (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) :
     (network G M L).flatMap Proc.outs = netOuts G L := by
   simp [network, netOuts, List.flatMap_append, List.flatMap_map, flatMap_flatMap', flatMap_singleton',
     Function.comp_def, vert_outs, relay, Proc.outs, ctrl_outs]
 
-theorem network_ins (G : Graph) (M : Model) (L : Nat) :
+theorem network_ins (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) :
     (network G M L).flatMap Proc.ins = netIns G L := by
   simp [network, netIns, List.flatMap_append, List.flatMap_map, flatMap_flatMap', flatMap_singleton',
     Function.comp_def, vert_ins, relay, Proc.ins, ctrl_ins]
 
-theorem netOuts_nodup (G : Graph) (hG : G.Simple) (L : Nat) : (netOuts G L).Nodup := by
+theorem netOuts_nodup (G : Graph XV XE) (hG : G.Simple) (L : Nat) : (netOuts G L).Nodup := by
   unfold netOuts
   have hA : (G.verts.flatMap (fun v => vertOuts G L 1 v)).Nodup := by
     refine nodup_flatMap' _ _ (verts_nodup G) (fun v _ => vertOuts_nodup G v (hG.nodup v) L 1) ?_
@@ -393,7 +395,7 @@ theorem netOuts_nodup (G : Graph) (hG : G.Simple) (L : Nat) : (netOuts G L).Nodu
       obtain ⟨e, _, rfl⟩ := List.mem_map.mp hi
       simp at hab
 
-theorem netIns_nodup (G : Graph) (hG : G.Simple) (L : Nat) : (netIns G L).Nodup := by
+theorem netIns_nodup (G : Graph XV XE) (hG : G.Simple) (L : Nat) : (netIns G L).Nodup := by
   unfold netIns
   have hA : (G.verts.flatMap (fun v => vertIns G L 1 v)).Nodup := by
     refine nodup_flatMap' _ _ (verts_nodup G) (fun v _ => vertIns_nodup G v (hG.nodup v) L 1) ?_
@@ -428,12 +430,12 @@ theorem netIns_nodup (G : Graph) (hG : G.Simple) (L : Nat) : (netIns G L).Nodup 
       simp at hab
 
 /-- Every channel occurs in at most one output prefix of the network. -/
-theorem network_outs_nodup (G : Graph) (M : Model) (L : Nat) (hG : G.Simple) :
+theorem network_outs_nodup (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Simple) :
     ((network G M L).flatMap Proc.outs).Nodup := by
   rw [network_outs]; exact netOuts_nodup G hG L
 
 /-- Every channel occurs in at most one input prefix of the network. -/
-theorem network_ins_nodup (G : Graph) (M : Model) (L : Nat) (hG : G.Simple) :
+theorem network_ins_nodup (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Simple) :
     ((network G M L).flatMap Proc.ins).Nodup := by
   rw [network_ins]; exact netIns_nodup G hG L
 

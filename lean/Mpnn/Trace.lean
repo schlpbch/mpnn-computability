@@ -7,23 +7,25 @@ communicated.
 -/
 namespace Mpnn
 
-inductive Run : List Proc → List (Chan × Nat) → List Proc → Prop
-  | refl (cs : List Proc) : Run cs [] cs
-  | head {a b c : List Proc} {tr : List (Chan × Nat)} (ch : Chan) (v : Nat) (p : Proc)
-      (k : Nat → Proc) (rest : List Proc) :
+variable {XV XE H Msg A : Type}
+
+inductive Run : List (Proc H Msg) → List (Chan × Val H Msg) → List (Proc H Msg) → Prop
+  | refl (cs : List (Proc H Msg)) : Run cs [] cs
+  | head {a b c : List (Proc H Msg)} {tr : List (Chan × Val H Msg)} (ch : Chan) (v : Val H Msg) (p : (Proc H Msg))
+      (k : Val H Msg → (Proc H Msg)) (rest : List (Proc H Msg)) :
       List.Perm a (Proc.out ch v p :: Proc.inp ch k :: rest) →
       List.Perm b (rest ++ flat p ++ flat (k v)) →
       Run b tr c → Run a ((ch, v) :: tr) c
 
 /-- The channels of a trace, in order. -/
-def chans (tr : List (Chan × Nat)) : List Chan := tr.map Prod.fst
+def chans (tr : List (Chan × Val H Msg)) : List Chan := tr.map Prod.fst
 
-theorem Run.steps {a c : List Proc} {tr : List (Chan × Nat)} (h : Run a tr c) : Steps a c := by
+theorem Run.steps {a c : List (Proc H Msg)} {tr : List (Chan × Val H Msg)} (h : Run a tr c) : Steps a c := by
   induction h with
   | refl => exact Steps.refl _
   | head ch v p k rest h1 h2 _ ih => exact Steps.head (Step.comm ch v p k rest h1 h2) ih
 
-theorem steps_run {a c : List Proc} (h : Steps a c) : ∃ tr, Run a tr c := by
+theorem steps_run {a c : List (Proc H Msg)} (h : Steps a c) : ∃ tr, Run a tr c := by
   induction h with
   | refl => exact ⟨[], Run.refl _⟩
   | head st _ ih =>
@@ -32,7 +34,7 @@ theorem steps_run {a c : List Proc} (h : Steps a c) : ∃ tr, Run a tr c := by
     | comm ch v p k rest h1 h2 => exact ⟨_, Run.head ch v p k rest h1 h2 r⟩
 
 /-- Pending channels before a run are those communicated plus those still pending. -/
-theorem run_perm {G : Graph} {N : Nat} {a c : List Proc} {tr : List (Chan × Nat)} (h : Run a tr c) :
+theorem run_perm {G : Graph XV XE} {N : Nat} {a c : List (Proc H Msg)} {tr : List (Chan × Val H Msg)} (h : Run a tr c) :
     Prog G N a →
     (a.flatMap Proc.outs).Perm (chans tr ++ c.flatMap Proc.outs) ∧
     (a.flatMap Proc.ins).Perm (chans tr ++ c.flatMap Proc.ins) := by
@@ -44,7 +46,7 @@ theorem run_perm {G : Graph} {N : Nat} {a c : List Proc} {tr : List (Chan × Nat
     obtain ⟨io, ii⟩ := ih (prog_step hP (Step.comm ch v p k rest h1 h2))
     exact ⟨po.trans (List.Perm.cons ch io), pi.trans (List.Perm.cons ch ii)⟩
 
-theorem run_values (val : Chan → Nat) {a c : List Proc} {tr : List (Chan × Nat)}
+theorem run_values (val : Chan → Val H Msg) {a c : List (Proc H Msg)} {tr : List (Chan × Val H Msg)}
     (h : Run a tr c) : (∀ p ∈ a, p.Snd val) → ∀ e ∈ tr, e.2 = val e.1 := by
   induction h with
   | refl => intro _ e he; cases he
@@ -56,8 +58,8 @@ theorem run_values (val : Chan → Nat) {a c : List Proc} {tr : List (Chan × Na
       exact this.1
     · exact ih (snd_step val (Step.comm ch v p k rest h1 h2) hs) e he
 
-theorem run_split : ∀ (t1 : List (Chan × Nat)) {a c : List Proc} {e : Chan × Nat}
-    {t2 : List (Chan × Nat)}, Run a (t1 ++ e :: t2) c →
+theorem run_split : ∀ (t1 : List (Chan × Val H Msg)) {a c : List (Proc H Msg)} {e : Chan × Val H Msg}
+    {t2 : List (Chan × Val H Msg)}, Run a (t1 ++ e :: t2) c →
     ∃ m m', Run a t1 m ∧ Run m [e] m' ∧ Run m' t2 c
   | [], a, c, e, t2, h => by
     simp only [List.nil_append] at h
@@ -72,7 +74,7 @@ theorem run_split : ∀ (t1 : List (Chan × Nat)) {a c : List Proc} {e : Chan ×
       exact ⟨m, m', Run.head ch v p k rest h1 h2 r1, r2, r3⟩
 
 /-- The configuration at which a given channel of the trace is communicated. -/
-theorem run_at {a c : List Proc} {tr : List (Chan × Nat)} (h : Run a tr c) {z : Chan}
+theorem run_at {a c : List (Proc H Msg)} {tr : List (Chan × Val H Msg)} (h : Run a tr c) {z : Chan}
     (hz : z ∈ chans tr) :
     ∃ t1 t2 x p k rest m m', tr = t1 ++ (z, x) :: t2 ∧ Run a t1 m ∧
       List.Perm m (Proc.out z x p :: Proc.inp z k :: rest) ∧
@@ -87,33 +89,33 @@ theorem run_at {a c : List Proc} {tr : List (Chan × Nat)} (h : Run a tr c) {z :
 
 /-! ### Exactly-once delivery -/
 
-theorem netIns_internal (G : Graph) (L : Nat) {z : Chan} (h : z ∈ netIns G L) :
+theorem netIns_internal (G : Graph XV XE) (L : Nat) {z : Chan} (h : z ∈ netIns G L) :
     z.internal = true := by
   cases z with
   | o w => exact absurd h (not_mem_netIns_o G L w)
   | _ => rfl
 
-theorem netIns_netOuts (G : Graph) (hG : G.Wf) (L : Nat) {z : Chan} (hi : z.internal = true) :
+theorem netIns_netOuts (G : Graph XV XE) (hG : G.Wf) (L : Nat) {z : Chan} (hi : z.internal = true) :
     z ∈ netOuts G L ↔ z ∈ netIns G L :=
   network_matched G hG L z (by intro v e; rw [e] at hi; simp [Chan.internal] at hi)
 
 /-- **Exactly-once delivery.** The channels communicated in a complete run are, up to order,
 exactly the internal channels of the network, each once. -/
-theorem trace_perm (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {tr : List (Chan × Nat)} {fin : List Proc} (hr : Run (network G M L) tr fin)
+theorem trace_perm (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) : (chans tr).Perm (netIns G L) := by
   have h := (run_perm hr (network_prog G M L hG hL)).2
   rw [(network_deadlock_free G M L hG hL hr.steps hT).2.1, network_ins, List.append_nil] at h
   exact h.symm
 
-theorem trace_nodup (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {tr : List (Chan × Nat)} {fin : List Proc} (hr : Run (network G M L) tr fin)
+theorem trace_nodup (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) : (chans tr).Nodup :=
   (trace_perm G M L hG hL hr hT).nodup_iff.2 (netIns_nodup G hG.toWf.simple L)
 
 /-- Every value communicated is the one prescribed by the MPNN. -/
-theorem trace_values (G : Graph) (M : Model) (L : Nat)
-    {tr : List (Chan × Nat)} {fin : List Proc} (hr : Run (network G M L) tr fin) :
+theorem trace_values (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat)
+    {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin) :
     ∀ e ∈ tr, e.2 = valOf G M L e.1 :=
   run_values (valOf G M L) hr (network_snd G M L)
 
@@ -122,7 +124,7 @@ theorem trace_values (G : Graph) (M : Model) (L : Nat)
 /-- `y` occurs strictly before `z` in `l`. -/
 def Before (l : List Chan) (y z : Chan) : Prop := ∃ t1 t2, l = t1 ++ z :: t2 ∧ y ∈ t1
 
-theorem vertSeq_netIns (G : Graph) (M : Model) (hG : G.Wf) (L w : Nat) (hw : w < G.n)
+theorem vertSeq_netIns (G : Graph XV XE) (M : Model XV XE H Msg A) (hG : G.Wf) (L w : Nat) (hw : w < G.n)
     {y : Chan} (hy : y ∈ vertSeq G L 1 w) (hi : y.internal = true) : y ∈ netIns G L := by
   rcases mem_vertSeq_sub G M L 1 w y hy with h | h
   · refine (netIns_netOuts G hG L hi).1 ?_
@@ -133,8 +135,8 @@ theorem vertSeq_netIns (G : Graph) (M : Model) (hG : G.Wf) (L w : Nat) (hw : w <
 
 /-- When a channel of vertex `w`'s thread is communicated, no earlier channel of that thread
 is still pending. -/
-theorem thread_order_step (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) {m : List Proc}
-    (hP : Prog G G.n m) (hS : ShapeOK G L m) {z : Chan} {x : Nat} {p : Proc} {k : Nat → Proc}
+theorem thread_order_step (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) {m : List (Proc H Msg)}
+    (hP : Prog G G.n m) (hS : ShapeOK G L m) {z : Chan} {x : Val H Msg} {p : (Proc H Msg)} {k : Val H Msg → (Proc H Msg)}
     (hO : Proc.out z x p ∈ m) (hI : Proc.inp z k ∈ m) {w : Nat} (hw : w < G.n) {y : Chan}
     (hyS : y ∈ vertSeq G L 1 w) (hzS : z ∈ vertSeq G L 1 w) (hyi : y.internal = true)
     (hzi : z.internal = true) (hlt : RL G G.n y z) : y ∉ m.flatMap Proc.outs := by
@@ -197,8 +199,8 @@ theorem thread_order_step (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) {m : Li
 
 /-- **Program order.** In every complete run, the communications of a vertex thread occur in
 the order of its program text. -/
-theorem thread_order (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {tr : List (Chan × Nat)} {fin : List Proc} (hr : Run (network G M L) tr fin)
+theorem thread_order (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) {w : Nat} (hw : w < G.n) {y z : Chan}
     (hyS : y ∈ vertSeq G L 1 w) (hzS : z ∈ vertSeq G L 1 w) (hyi : y.internal = true)
     (hzi : z.internal = true) (hlt : RL G G.n y z) : Before (chans tr) y z := by
@@ -222,9 +224,9 @@ theorem thread_order (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ 
 /-- **Barrier correctness / round isolation.** In every complete run, every communication of a
 round `≤ t` other than the releases `g t` precedes every release `g t` and every communication
 of a later round. -/
-theorem round_order (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem round_order (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
     {t : Nat} (ht : 1 ≤ t) (htL : t < L)
-    {tr : List (Chan × Nat)} {fin : List Proc} (hr : Run (network G M L) tr fin)
+    {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) {y z : Chan} (hy : y ∈ chans tr) (hz : z ∈ chans tr)
     (hyt : y.tk ≤ 4 * t + 2) (hzt : 4 * t + 3 ≤ z.tk) : Before (chans tr) y z := by
   have hn := hG.pos
@@ -239,7 +241,7 @@ theorem round_order (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L
   rw [network_outs] at hpo
   have hO : Proc.out (Chan.q t (G.n - 1)) x p ∈ m := h1.mem_iff.2 (by simp)
   have hI : Proc.inp (Chan.q t (G.n - 1)) k ∈ m := h1.mem_iff.2 (by simp)
-  have hX : ∃ r, r + t = L ∧ CF G r t (G.n - 1) ∈ m := by
+  have hX : ∃ r, r + t = L ∧ CF (H := H) (Msg := Msg) G r t (G.n - 1) ∈ m := by
     rcases hSm _ hI with ⟨r', t', j', e, hrt', _, hj'⟩ | ⟨t', w, e, _⟩ | ⟨t', u, w, e⟩ |
       ⟨t', u, w, x, e⟩ | ⟨w, _, hpl, _⟩
     · have e' := e
@@ -291,8 +293,8 @@ theorem round_order (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L
 
 /-- **Send-phase completion.** Vertex `v` acknowledges round `t` only after all its round-`t`
 messages have been sent. -/
-theorem send_before_ack (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {tr : List (Chan × Nat)} {fin : List Proc} (hr : Run (network G M L) tr fin)
+theorem send_before_ack (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) {t v u : Nat} (ht : 1 ≤ t) (htL : t ≤ L) (hv : v < G.n)
     (hu : u ∈ G.nbrs v) : Before (chans tr) (Chan.c t v u) (Chan.q t v) :=
   thread_order G M L hG hL hr hT hv
@@ -304,8 +306,8 @@ theorem send_before_ack (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 �
 
 /-- **Receive-phase completion.** Vertex `v` acknowledges round `t` only after it has received
 all its round-`t` messages. -/
-theorem recv_before_ack (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {tr : List (Chan × Nat)} {fin : List Proc} (hr : Run (network G M L) tr fin)
+theorem recv_before_ack (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) {t v u : Nat} (ht : 1 ≤ t) (htL : t ≤ L) (hv : v < G.n)
     (hu : u ∈ G.nbrs v) : Before (chans tr) (Chan.d t u v) (Chan.q t v) :=
   thread_order G M L hG hL hr hT hv
@@ -328,7 +330,7 @@ theorem length_flatMap_affine {α β γ : Type} (g : α → List β) (h : α →
       Nat.succ_mul]
     omega
 
-theorem vertIns_length (G : Graph) (v : Nat) :
+theorem vertIns_length (G : Graph XV XE) (v : Nat) :
     ∀ k t, (vertIns G k t v).length = k * (G.nbrs v).length + (k - 1)
   | 0, t => by simp [vertIns]
   | k + 1, t => by
@@ -339,7 +341,7 @@ theorem vertIns_length (G : Graph) (v : Nat) :
         vertIns_length G v k (t + 1), Nat.succ_mul]
       omega
 
-theorem ctrlIns_length (G : Graph) : ∀ r t, (ctrlIns G r t).length = r * G.n
+theorem ctrlIns_length (G : Graph XV XE) : ∀ r t, (ctrlIns G r t).length = r * G.n
   | 0, t => by simp [ctrlIns]
   | r + 1, t => by
     simp only [ctrlIns]
@@ -351,7 +353,7 @@ theorem ctrlIns_length (G : Graph) : ∀ r t, (ctrlIns G r t).length = r * G.n
 
 /-- Number of internal channels: two per directed edge and round, one acknowledgement per
 vertex and round, one release per vertex and non-final round. -/
-theorem netIns_length (G : Graph) (L : Nat) :
+theorem netIns_length (G : Graph XV XE) (L : Nat) :
     (netIns G L).length = 2 * (L * G.edges.length) + L * G.n + (L - 1) * G.n := by
   have h1 : (G.verts.flatMap fun v => vertIns G L 1 v).length
       = L * G.edges.length + G.n * (L - 1) := by
@@ -370,8 +372,8 @@ theorem netIns_length (G : Graph) (L : Nat) :
 
 /-- **Communication count.** Every complete run performs exactly
 `2·L·|E⃗| + L·n + (L-1)·n` rendezvous. -/
-theorem trace_length (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {tr : List (Chan × Nat)} {fin : List Proc} (hr : Run (network G M L) tr fin)
+theorem trace_length (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) :
     tr.length = 2 * (L * G.edges.length) + L * G.n + (L - 1) * G.n := by
   have := (trace_perm G M L hG hL hr hT).length_eq

@@ -15,22 +15,24 @@ Main results (for `G.Wfp`, `1 ≤ L`):
 -/
 namespace Mpnn
 
+variable {XV XE H Msg A : Type}
+
 /-! ### Regular terms -/
 
-def Proc.Reg : Proc → Prop
+def Proc.Reg : (Proc H Msg) → Prop
   | .nil        => True
   | .out ch _ k => (∀ w, ch = Chan.o w → k = Proc.nil) ∧ k.Reg
-  | .inp _ k    => (∀ x, (k x).Reg) ∧ (∀ x, (k x).outs = (k 0).outs) ∧
-                   (∀ x, (k x).ins = (k 0).ins) ∧ (∀ x, (k x).seq = (k 0).seq)
+  | .inp _ k    => (∀ x, (k x).Reg) ∧ (∀ x, (k x).outs = (k .unit).outs) ∧
+                   (∀ x, (k x).ins = (k .unit).ins) ∧ (∀ x, (k x).seq = (k .unit).seq)
   | .par p q    => p.Reg ∧ q.Reg
 
-theorem reg_sendAll (G : Graph) (M : Model) (t v h : Nat) :
-    ∀ (ns : List Nat) (K : Proc), K.Reg → (sendAll G M t v h ns K).Reg
+theorem reg_sendAll (G : Graph XV XE) (M : Model XV XE H Msg A) (t v : Nat) (h : H) :
+    ∀ (ns : List Nat) (K : (Proc H Msg)), K.Reg → (sendAll G M t v h ns K).Reg
   | [], K, hK => by simpa [sendAll] using hK
   | u :: us, K, hK => by simp [sendAll, Proc.Reg, Chan.o, reg_sendAll G M t v h us K hK]
 
 theorem reg_recvAll (t v : Nat) :
-    ∀ (ns acc : List Nat) (K : List Nat → Proc), (∀ a, (K a).Reg) →
+    ∀ (ns : List Nat) (acc : List Msg) (K : List Msg → (Proc H Msg)), (∀ a, (K a).Reg) →
       (∀ a, (K a).outs = (K []).outs) → (∀ a, (K a).ins = (K []).ins) →
       (∀ a, (K a).seq = (K []).seq) → (recvAll t v ns acc K).Reg
   | [], acc, K, hr, _, _, _ => by simpa [recvAll] using hr acc
@@ -41,7 +43,7 @@ theorem reg_recvAll (t v : Nat) :
     · simp only [recvAll_ins t v _ us _ K hi]
     · simp only [recvAll_seq t v _ us _ K hq]
 
-theorem reg_vert (G : Graph) (M : Model) : ∀ k t v h, (vert G M k t v h).Reg
+theorem reg_vert (G : Graph XV XE) (M : Model XV XE H Msg A) : ∀ k t v h, (vert G M k t v h).Reg
   | 0, t, v, h => by simp [vert, Proc.Reg]
   | k + 1, t, v, h => by
     simp only [vert]
@@ -64,17 +66,17 @@ theorem reg_vert (G : Graph) (M : Model) : ∀ k t v h, (vert G M k t v h).Reg
       · simp [hk, Proc.seq, Chan.internal]
       · simp [hk, Proc.seq, Chan.internal, vert_seq]
 
-theorem reg_ackAll (t : Nat) : ∀ (vs : List Nat) (K : Proc), K.Reg → (ackAll t vs K).Reg
+theorem reg_ackAll (t : Nat) : ∀ (vs : List Nat) (K : (Proc H Msg)), K.Reg → (ackAll t vs K).Reg
   | [], K, h => by simpa [ackAll] using h
   | v :: vs, K, h => by simp [ackAll, Proc.Reg, reg_ackAll t vs K h]
 
-theorem reg_parAll : ∀ l : List Proc, (∀ p ∈ l, p.Reg) → (parAll l).Reg
+theorem reg_parAll : ∀ l : List (Proc H Msg), (∀ p ∈ l, p.Reg) → (parAll l).Reg
   | [], _ => by simp [parAll, Proc.Reg]
   | p :: ps, h => by
     simp only [parAll, Proc.Reg]
     exact ⟨h p (by simp), reg_parAll ps (fun q hq => h q (by simp [hq]))⟩
 
-theorem reg_ctrl (G : Graph) : ∀ r t, (ctrl G r t).Reg
+theorem reg_ctrl (G : Graph XV XE) : ∀ r t, (ctrl (H := H) (Msg := Msg) G r t).Reg
   | 0, t => by simp [ctrl, Proc.Reg]
   | r + 1, t => by
     simp only [ctrl]
@@ -89,19 +91,19 @@ theorem reg_ctrl (G : Graph) : ∀ r t, (ctrl G r t).Reg
       · simp [Proc.Reg]
       · exact reg_ctrl G r (t + 1)
 
-theorem reg_relay (t u v : Nat) : (relay t u v).Reg := by
+theorem reg_relay (t u v : Nat) : (relay (H := H) (Msg := Msg) t u v).Reg := by
   simp [relay, Proc.Reg, Proc.outs, Proc.ins, Proc.seq, Chan.internal]
 
 /-! ### Non-`par` heads -/
 
-theorem isPar_vert (G : Graph) (M : Model) (k t v h : Nat) : (vert G M (k + 1) t v h).isPar = false := by
+theorem isPar_vert (G : Graph XV XE) (M : Model XV XE H Msg A) (k t v : Nat) (h : H) : (vert G M (k + 1) t v h).isPar = false := by
   simp only [vert]
   have h1 : ∀ ns K, K.isPar = false → (sendAll G M t v h ns K).isPar = false := by
     intro ns K hK
     cases ns with
     | nil => simpa [sendAll] using hK
     | cons u us => simp [sendAll, Proc.isPar]
-  have h2 : ∀ ns acc (K : List Nat → Proc), (∀ a, (K a).isPar = false) →
+  have h2 : ∀ ns acc (K : List Msg → (Proc H Msg)), (∀ a, (K a).isPar = false) →
       (recvAll t v ns acc K).isPar = false := by
     intro ns acc K hK
     cases ns with
@@ -111,7 +113,7 @@ theorem isPar_vert (G : Graph) (M : Model) (k t v h : Nat) : (vert G M (k + 1) t
   intro a
   by_cases hk : k = 0 <;> simp [hk, Proc.isPar]
 
-theorem isPar_ctrl (G : Graph) (hn : 0 < G.n) (r t : Nat) : (ctrl G (r + 1) t).isPar = false := by
+theorem isPar_ctrl (G : Graph XV XE) (hn : 0 < G.n) (r t : Nat) : (ctrl (H := H) (Msg := Msg) G (r + 1) t).isPar = false := by
   simp only [ctrl]
   have hne : G.verts ≠ [] := by
     intro h
@@ -124,7 +126,7 @@ theorem isPar_ctrl (G : Graph) (hn : 0 < G.n) (r t : Nat) : (ctrl G (r + 1) t).i
 
 /-! ### `flat` preserves the invariants -/
 
-theorem flat_reg : ∀ p : Proc, p.Reg → ∀ q ∈ flat p, q.Reg := by
+theorem flat_reg : ∀ p : (Proc H Msg), p.Reg → ∀ q ∈ flat p, q.Reg := by
   intro p; induction p with
   | nil => simp [flat]
   | out ch v k ih => intro h q hq; simp [flat] at hq; subst hq; exact h
@@ -137,7 +139,7 @@ theorem flat_reg : ∀ p : Proc, p.Reg → ∀ q ∈ flat p, q.Reg := by
     · exact ihp h.1 r hr
     · exact ihq h.2 r hr
 
-theorem flat_nopar : ∀ p : Proc, ∀ q ∈ flat p, q.isPar = false := by
+theorem flat_nopar : ∀ p : (Proc H Msg), ∀ q ∈ flat p, q.isPar = false := by
   intro p; induction p with
   | nil => simp [flat]
   | out ch v k ih => intro q hq; simp [flat] at hq; subst hq; rfl
@@ -149,7 +151,7 @@ theorem flat_nopar : ∀ p : Proc, ∀ q ∈ flat p, q.isPar = false := by
     · exact ihp r hr
     · exact ihq r hr
 
-theorem flat_seq_sub : ∀ p : Proc, ∀ q ∈ flat p, List.Sublist q.seq p.seq := by
+theorem flat_seq_sub : ∀ p : (Proc H Msg), ∀ q ∈ flat p, List.Sublist q.seq p.seq := by
   intro p; induction p with
   | nil => simp [flat]
   | out ch v k ih => intro q hq; simp [flat] at hq; subst hq; exact List.Sublist.refl _
@@ -164,7 +166,7 @@ theorem flat_seq_sub : ∀ p : Proc, ∀ q ∈ flat p, List.Sublist q.seq p.seq 
 
 /-! ### Channels and `seq` -/
 
-theorem outs_seq : ∀ (p : Proc) (z : Chan), z ∈ p.outs → z.internal = true → z ∈ p.seq := by
+theorem outs_seq : ∀ (p : (Proc H Msg)) (z : Chan), z ∈ p.outs → z.internal = true → z ∈ p.seq := by
   intro p; induction p with
   | nil => intro z h; simp [Proc.outs] at h
   | out ch v k ih =>
@@ -179,7 +181,7 @@ theorem outs_seq : ∀ (p : Proc) (z : Chan), z ∈ p.outs → z.internal = true
     intro z h hz
     simp only [Proc.outs] at h
     simp only [Proc.seq]
-    exact List.mem_cons_of_mem _ (ih 0 z h hz)
+    exact List.mem_cons_of_mem _ (ih .unit z h hz)
   | par p q ihp ihq =>
     intro z h hz
     simp only [Proc.outs, List.mem_append] at h
@@ -188,7 +190,7 @@ theorem outs_seq : ∀ (p : Proc) (z : Chan), z ∈ p.outs → z.internal = true
     · exact Or.inl (ihp z h hz)
     · exact Or.inr (ihq z h hz)
 
-theorem ins_seq : ∀ (p : Proc) (z : Chan), z ∈ p.ins → z.internal = true → z ∈ p.seq := by
+theorem ins_seq : ∀ (p : (Proc H Msg)) (z : Chan), z ∈ p.ins → z.internal = true → z ∈ p.seq := by
   intro p; induction p with
   | nil => intro z h; simp [Proc.ins] at h
   | out ch v k ih =>
@@ -203,7 +205,7 @@ theorem ins_seq : ∀ (p : Proc) (z : Chan), z ∈ p.ins → z.internal = true �
     simp only [Proc.seq, List.mem_cons]
     rcases h with rfl | h
     · exact Or.inl rfl
-    · exact Or.inr (ih 0 z h hz)
+    · exact Or.inr (ih .unit z h hz)
   | par p q ihp ihq =>
     intro z h hz
     simp only [Proc.ins, List.mem_append] at h
@@ -213,7 +215,7 @@ theorem ins_seq : ∀ (p : Proc) (z : Chan), z ∈ p.ins → z.internal = true �
     · exact Or.inr (ihq z h hz)
 
 /-- A matching output/input pair among the components yields a step. -/
-theorem exists_step {cs : List Proc} {ch : Chan} {v : Nat} {p : Proc} {k : Nat → Proc}
+theorem exists_step {cs : List (Proc H Msg)} {ch : Chan} {v : Val H Msg} {p : (Proc H Msg)} {k : Val H Msg → (Proc H Msg)}
     (h1 : Proc.out ch v p ∈ cs) (h2 : Proc.inp ch k ∈ cs) : ∃ cs', Step cs cs' := by
   obtain ⟨s, t, rfl⟩ := List.mem_iff_append.mp h1
   have h2' : Proc.inp ch k ∈ s ++ t := by
@@ -230,13 +232,13 @@ theorem exists_step {cs : List Proc} {ch : Chan} {v : Nat} {p : Proc} {k : Nat �
 
 /-! ### The progress invariant -/
 
-def Prog (G : Graph) (N : Nat) (cs : List Proc) : Prop :=
+def Prog (G : Graph XV XE) (N : Nat) (cs : List (Proc H Msg)) : Prop :=
   Good cs ∧
   (∀ p ∈ cs, p.Reg ∧ p.isPar = false ∧ p.seq.Pairwise (RL G N)) ∧
   (∀ ch : Chan, ch.internal = true → (ch ∈ cs.flatMap Proc.outs ↔ ch ∈ cs.flatMap Proc.ins)) ∧
   (∀ w, Chan.o w ∉ cs.flatMap Proc.ins)
 
-theorem prog_step {G : Graph} {N : Nat} {cs cs' : List Proc} (hp : Prog G N cs) (hs : Step cs cs') :
+theorem prog_step {G : Graph XV XE} {N : Nat} {cs cs' : List (Proc H Msg)} (hp : Prog G N cs) (hs : Step cs cs') :
     Prog G N cs' := by
   obtain ⟨hg, hc, hm, ho⟩ := hp
   have hg' := good_step hg hs
@@ -256,7 +258,7 @@ theorem prog_step {G : Graph} {N : Nat} {cs cs' : List Proc} (hp : Prog G N cs) 
       obtain ⟨hkR, -, hkS⟩ := hc1 (Proc.inp ch0 k) (by simp)
       have hpR' : p.Reg := by simp only [Proc.Reg] at hpR; exact hpR.2
       have hkR1 : ∀ x, (k x).Reg := by simp only [Proc.Reg] at hkR; exact hkR.1
-      have hkR4 : ∀ x, (k x).seq = (k 0).seq := by simp only [Proc.Reg] at hkR; exact hkR.2.2.2
+      have hkR4 : ∀ x, (k x).seq = (k .unit).seq := by simp only [Proc.Reg] at hkR; exact hkR.2.2.2
       have hpsub : List.Sublist p.seq (Proc.out ch0 v p).seq := by
         simp only [Proc.seq]; split <;> simp
       have hksub : List.Sublist (k v).seq (Proc.inp ch0 k).seq := by
@@ -284,7 +286,7 @@ theorem prog_step {G : Graph} {N : Nat} {cs cs' : List Proc} (hp : Prog G N cs) 
   · intro w h
     exact ho w (p2.mem_iff.mpr (List.mem_cons_of_mem _ h))
 
-theorem prog_steps {G : Graph} {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs') (hp : Prog G N cs) :
+theorem prog_steps {G : Graph XV XE} {N : Nat} {cs cs' : List (Proc H Msg)} (hs : Steps cs cs') (hp : Prog G N cs) :
     Prog G N cs' := by
   induction hs with
   | refl => exact hp
@@ -292,7 +294,7 @@ theorem prog_steps {G : Graph} {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs'
 
 /-! ### Progress -/
 
-theorem progress {G : Graph} {N : Nat} {cs : List Proc} (hP : Prog G N cs) (hT : Terminal cs) :
+theorem progress {G : Graph XV XE} {N : Nat} {cs : List (Proc H Msg)} (hP : Prog G N cs) (hT : Terminal cs) :
     ∀ p ∈ cs, p.seq = [] := by
   obtain ⟨hg, hc, hm, ho⟩ := hP
   have key : ∀ m : Nat, ∀ A ∈ cs, ∀ ch : Chan,
@@ -334,8 +336,8 @@ theorem progress {G : Graph} {N : Nat} {cs : List Proc} (hP : Prog G N cs) (hT :
           · subst h
             obtain ⟨cs', hcs'⟩ := exists_step hA hB
             exact hT cs' hcs'
-          · have hsub := ins_seq (k' 0) ch hchB hint
-            have hseq : (Proc.inp ch' k').seq = ch' :: (k' 0).seq := rfl
+          · have hsub := ins_seq (k' .unit) ch hchB hint
+            have hseq : (Proc.inp ch' k').seq = ch' :: (k' .unit).seq := rfl
             rw [hseq] at hBS
             have hlt := (List.pairwise_cons.mp hBS).1 ch hsub
             unfold RL at hlt
@@ -372,8 +374,8 @@ theorem progress {G : Graph} {N : Nat} {cs : List Proc} (hP : Prog G N cs) (hT :
                 simp [Proc.outs] at hchB
           | inp ch' k' =>
             simp only [Proc.outs] at hchB
-            have hsub := outs_seq (k' 0) ch hchB hint
-            have hseq : (Proc.inp ch' k').seq = ch' :: (k' 0).seq := rfl
+            have hsub := outs_seq (k' .unit) ch hchB hint
+            have hseq : (Proc.inp ch' k').seq = ch' :: (k' .unit).seq := rfl
             rw [hseq] at hBS
             have hlt := (List.pairwise_cons.mp hBS).1 ch hsub
             unfold RL at hlt
@@ -402,7 +404,7 @@ theorem progress {G : Graph} {N : Nat} {cs : List Proc} (hP : Prog G N cs) (hT :
 
 /-! ### The generated network -/
 
-theorem network_prog (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
+theorem network_prog (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
     Prog G G.n (network G M L) := by
   refine ⟨network_good G M L hG.toWf, ?_, ?_, ?_⟩
   · intro p hp
@@ -417,7 +419,7 @@ theorem network_prog (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ 
       have hb := ((mem_edges G a b).mp he)
       have hbd := tie_lt hG.toWf hb.2
       refine ⟨reg_relay _ _ _, rfl, ?_⟩
-      have hrs : (relay (i + 1) a b).seq = [Chan.c (i + 1) a b, Chan.d (i + 1) a b] := by
+      have hrs : (relay (H := H) (Msg := Msg) (i + 1) a b).seq = [Chan.c (i + 1) a b, Chan.d (i + 1) a b] := by
         simp [relay, Proc.seq, Chan.internal]
       rw [hrs, List.pairwise_cons]
       refine ⟨?_, List.pairwise_singleton _ _⟩
@@ -439,8 +441,8 @@ theorem network_prog (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ 
 /-- **Deadlock-freedom.** A reachable configuration of the generated network with no
 enabled step has no internal communication left: only final outputs on the free
 channels `o v` remain pending. -/
-theorem network_deadlock_free (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {cs : List Proc} (hs : Steps (network G M L) cs) (ht : Terminal cs) :
+theorem network_deadlock_free (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {cs : List (Proc H Msg)} (hs : Steps (network G M L) cs) (ht : Terminal cs) :
     (∀ p ∈ cs, p.seq = []) ∧ cs.flatMap Proc.ins = [] ∧
       ∀ ch ∈ cs.flatMap Proc.outs, ∃ w, ch = Chan.o w := by
   have hP := prog_steps hs (network_prog G M L hG hL)

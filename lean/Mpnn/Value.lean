@@ -15,14 +15,16 @@ correspondence (`snd_vert`). Hence, for every schedule, the final outputs are ex
 -/
 namespace Mpnn
 
-def valOf (G : Graph) (M : Model) (L : Nat) : Chan → Nat
-  | .c t u v => M.μ t (hid G M (t - 1) u) (G.eattr u v)
-  | .d t u v => M.μ t (hid G M (t - 1) u) (G.eattr u v)
-  | .q _ _   => 0
-  | .g _ _   => 0
-  | .o v     => hid G M L v
+variable {XV XE H Msg A : Type}
 
-def Proc.Snd (val : Chan → Nat) : Proc → Prop
+def valOf (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) : Chan → Val H Msg
+  | .c t u v => .msg (M.μ t (hid G M (t - 1) u) (G.eattr u v))
+  | .d t u v => .msg (M.μ t (hid G M (t - 1) u) (G.eattr u v))
+  | .q _ _   => .unit
+  | .g _ _   => .unit
+  | .o v     => .st (hid G M L v)
+
+def Proc.Snd (val : Chan → Val H Msg) : (Proc H Msg) → Prop
   | .nil        => True
   | .out ch w k => w = val ch ∧ k.Snd val
   | .inp ch k   => (k (val ch)).Snd val
@@ -30,25 +32,31 @@ def Proc.Snd (val : Chan → Nat) : Proc → Prop
 
 /-! ### The generated network is sound -/
 
-theorem snd_sendAll (G : Graph) (M : Model) (val : Chan → Nat) (t v h : Nat) :
-    ∀ (ns : List Nat) (K : Proc), (∀ u ∈ ns, M.μ t h (G.eattr v u) = val (Chan.c t v u)) →
+theorem snd_sendAll (G : Graph XV XE) (M : Model XV XE H Msg A) (val : Chan → Val H Msg) (t v : Nat) (h : H) :
+    ∀ (ns : List Nat) (K : (Proc H Msg)), (∀ u ∈ ns, Val.msg (M.μ t h (G.eattr v u)) = val (Chan.c t v u)) →
       K.Snd val → (sendAll G M t v h ns K).Snd val
   | [], K, _, hK => by simpa [sendAll] using hK
   | u :: us, K, hv, hK => by
     simp only [sendAll, Proc.Snd]
     exact ⟨hv u (by simp), snd_sendAll G M val t v h us K (fun w hw => hv w (by simp [hw])) hK⟩
 
-theorem snd_recvAll (val : Chan → Nat) (t v : Nat) :
-    ∀ (ns acc : List Nat) (K : List Nat → Proc),
-      (K (acc ++ ns.map (fun u => val (Chan.d t u v)))).Snd val →
+theorem snd_recvAll (val : Chan → Val H Msg) (t v : Nat) :
+    ∀ (ns : List Nat) (acc : List Msg) (K : List Msg → (Proc H Msg)),
+      (K (acc ++ ns.filterMap (fun u => (val (Chan.d t u v)).getMsg))).Snd val →
       (recvAll t v ns acc K).Snd val
   | [], acc, K, h => by simpa [recvAll] using h
   | u :: us, acc, K, h => by
     simp only [recvAll, Proc.Snd]
-    apply snd_recvAll val t v us (acc ++ [val (Chan.d t u v)]) K
-    simpa [List.append_assoc] using h
+    apply snd_recvAll val t v us (acc ++ (val (Chan.d t u v)).getMsg.toList) K
+    cases hg : (val (Chan.d t u v)).getMsg <;>
+      simpa [List.filterMap_cons, hg, List.append_assoc] using h
 
-theorem snd_vert (G : Graph) (M : Model) (L : Nat) :
+theorem filterMap_msg {α : Type} (f : α → Msg) :
+    ∀ l : List α, l.filterMap (fun u => (Val.msg (f u) : Val H Msg).getMsg) = l.map f
+  | [] => rfl
+  | x :: xs => by simp [List.filterMap_cons, Val.getMsg, filterMap_msg f xs]
+
+theorem snd_vert (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) :
     ∀ k s v, s + k = L → (vert G M k (s + 1) v (hid G M s v)).Snd (valOf G M L)
   | 0, s, v, h => by simp [vert, Proc.Snd]
   | k + 1, s, v, h => by
@@ -57,6 +65,9 @@ theorem snd_vert (G : Graph) (M : Model) (L : Nat) :
     · intro u _; rfl
     · apply snd_recvAll
       simp only [List.nil_append]
+      rw [show List.filterMap (fun u => (valOf G M L (Chan.d (s + 1) u v)).getMsg) (G.nbrs v)
+          = (G.nbrs v).map (fun u => M.μ (s + 1) (hid G M s u) (G.eattr u v)) from
+        filterMap_msg _ _]
       by_cases hk : k = 0
       · have hL : L = s + 1 := by omega
         subst hL
@@ -65,24 +76,24 @@ theorem snd_vert (G : Graph) (M : Model) (L : Nat) :
         simp only [hk, ite_false, Proc.Snd]
         exact ⟨rfl, ih⟩
 
-theorem snd_relay (G : Graph) (M : Model) (L t u v : Nat) :
-    (relay t u v).Snd (valOf G M L) := by
+theorem snd_relay (G : Graph XV XE) (M : Model XV XE H Msg A) (L t u v : Nat) :
+    (relay (H := H) (Msg := Msg) t u v).Snd (valOf G M L) := by
   simp [relay, Proc.Snd, valOf]
 
-theorem snd_ackAll (val : Chan → Nat) (t : Nat) :
-    ∀ (vs : List Nat) (K : Proc), K.Snd val → (ackAll t vs K).Snd val
+theorem snd_ackAll (val : Chan → Val H Msg) (t : Nat) :
+    ∀ (vs : List Nat) (K : (Proc H Msg)), K.Snd val → (ackAll t vs K).Snd val
   | [], K, h => by simpa [ackAll] using h
   | v :: vs, K, h => by simpa [ackAll, Proc.Snd] using snd_ackAll val t vs K h
 
-theorem snd_parAll (val : Chan → Nat) :
-    ∀ l : List Proc, (∀ p ∈ l, p.Snd val) → (parAll l).Snd val
+theorem snd_parAll (val : Chan → Val H Msg) :
+    ∀ l : List (Proc H Msg), (∀ p ∈ l, p.Snd val) → (parAll l).Snd val
   | [], _ => by simp [parAll, Proc.Snd]
   | p :: ps, h => by
     simp only [parAll, Proc.Snd]
     exact ⟨h p (by simp), snd_parAll val ps (fun q hq => h q (by simp [hq]))⟩
 
-theorem snd_ctrl (G : Graph) (M : Model) (L : Nat) :
-    ∀ r t, (ctrl G r t).Snd (valOf G M L)
+theorem snd_ctrl (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) :
+    ∀ r t, (ctrl (H := H) (Msg := Msg) G r t).Snd (valOf G M L)
   | 0, t => by simp [ctrl, Proc.Snd]
   | r + 1, t => by
     simp only [ctrl]
@@ -97,7 +108,7 @@ theorem snd_ctrl (G : Graph) (M : Model) (L : Nat) :
       · simp [Proc.Snd, valOf]
       · exact snd_ctrl G M L r (t + 1)
 
-theorem network_snd (G : Graph) (M : Model) (L : Nat) :
+theorem network_snd (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) :
     ∀ p ∈ network G M L, p.Snd (valOf G M L) := by
   intro p hp
   simp only [network, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_singleton] at hp
@@ -108,7 +119,7 @@ theorem network_snd (G : Graph) (M : Model) (L : Nat) :
 
 /-! ### Soundness is preserved by steps -/
 
-theorem flat_snd (val : Chan → Nat) : ∀ p : Proc, p.Snd val → ∀ q ∈ flat p, q.Snd val := by
+theorem flat_snd (val : Chan → Val H Msg) : ∀ p : (Proc H Msg), p.Snd val → ∀ q ∈ flat p, q.Snd val := by
   intro p; induction p with
   | nil => simp [flat]
   | out ch v k ih => intro h q hq; simp [flat] at hq; subst hq; exact h
@@ -121,7 +132,7 @@ theorem flat_snd (val : Chan → Nat) : ∀ p : Proc, p.Snd val → ∀ q ∈ fl
     · exact ihp h.1 r hr
     · exact ihq h.2 r hr
 
-theorem snd_step (val : Chan → Nat) {cs cs' : List Proc} (hs : Step cs cs')
+theorem snd_step (val : Chan → Val H Msg) {cs cs' : List (Proc H Msg)} (hs : Step cs cs')
     (h : ∀ p ∈ cs, p.Snd val) : ∀ p ∈ cs', p.Snd val := by
   cases hs with
   | comm ch w p k rest h1 h2 =>
@@ -139,7 +150,7 @@ theorem snd_step (val : Chan → Nat) {cs cs' : List Proc} (hs : Step cs cs')
     · rw [hout.1] at hq'
       exact flat_snd val _ hinp q hq'
 
-theorem snd_steps (val : Chan → Nat) {cs cs' : List Proc} (hs : Steps cs cs')
+theorem snd_steps (val : Chan → Val H Msg) {cs cs' : List (Proc H Msg)} (hs : Steps cs cs')
     (h : ∀ p ∈ cs, p.Snd val) : ∀ p ∈ cs', p.Snd val := by
   induction hs with
   | refl => exact h
@@ -147,7 +158,7 @@ theorem snd_steps (val : Chan → Nat) {cs cs' : List Proc} (hs : Steps cs cs')
 
 /-! ### Final outputs are never consumed and never invented -/
 
-theorem steps_outs_sub {G : Graph} {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs') (hp : Prog G N cs) :
+theorem steps_outs_sub {G : Graph XV XE} {N : Nat} {cs cs' : List (Proc H Msg)} (hs : Steps cs cs') (hp : Prog G N cs) :
     ∀ z ∈ cs'.flatMap Proc.outs, z ∈ cs.flatMap Proc.outs := by
   induction hs with
   | refl => intro z hz; exact hz
@@ -157,7 +168,7 @@ theorem steps_outs_sub {G : Graph} {N : Nat} {cs cs' : List Proc} (hs : Steps cs
     obtain ⟨ch, p1, _, _⟩ := step_perm hst hp.1.1
     exact p1.mem_iff.mpr (List.mem_cons_of_mem _ hz')
 
-theorem steps_o_mem {G : Graph} {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs') (hp : Prog G N cs) (w : Nat)
+theorem steps_o_mem {G : Graph XV XE} {N : Nat} {cs cs' : List (Proc H Msg)} (hs : Steps cs cs') (hp : Prog G N cs) (w : Nat)
     (hw : Chan.o w ∈ cs.flatMap Proc.outs) : Chan.o w ∈ cs'.flatMap Proc.outs := by
   induction hs with
   | refl => exact hw
@@ -175,11 +186,11 @@ theorem steps_o_mem {G : Graph} {N : Nat} {cs cs' : List Proc} (hs : Steps cs cs
 /-- **Value correctness and determinism of the result.** In every terminal configuration
 reachable from the generated network (equivalently: at the end of every schedule),
 the pending components are exactly one output `o_v⟨h_v^{(L)}⟩` per vertex. -/
-theorem network_correct (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
-    {cs : List Proc} (hs : Steps (network G M L) cs) (ht : Terminal cs) :
+theorem network_correct (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+    {cs : List (Proc H Msg)} (hs : Steps (network G M L) cs) (ht : Terminal cs) :
     (∀ p ∈ cs, p = Proc.nil ∨
-      ∃ w, w < G.n ∧ p = Proc.out (Chan.o w) (hid G M L w) Proc.nil) ∧
-    (∀ v, v < G.n → Proc.out (Chan.o v) (hid G M L v) Proc.nil ∈ cs) := by
+      ∃ w, w < G.n ∧ p = Proc.out (Chan.o w) (.st (hid G M L w)) Proc.nil) ∧
+    (∀ v, v < G.n → Proc.out (Chan.o v) (.st (hid G M L v)) Proc.nil ∈ cs) := by
   have hP0 := network_prog G M L hG hL
   have hP := prog_steps hs hP0
   have hsnd := snd_steps (valOf G M L) hs (network_snd G M L)
@@ -187,7 +198,7 @@ theorem network_correct (G : Graph) (M : Model) (L : Nat) (hG : G.Wfp) (hL : 1 �
   have hsub := steps_outs_sub hs hP0
   -- classification of every component
   have hclass : ∀ p ∈ cs, p = Proc.nil ∨
-      ∃ w, p = Proc.out (Chan.o w) (hid G M L w) Proc.nil := by
+      ∃ w, p = Proc.out (Chan.o w) (.st (hid G M L w)) Proc.nil := by
     intro p hp
     have hs' := hseq p hp
     have hR := (hP.2.1 p hp)

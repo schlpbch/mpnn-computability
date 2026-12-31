@@ -1,34 +1,54 @@
 /-!
 # MPNN semantics (paper §2–3)
 
-Vertices are `Nat`s `0 .. n-1`. Hidden states, messages and aggregates are all `Nat`
-for now (the worked example of Appendix B); the structure is kept generic in the
-local functions. Neighbourhoods are lists; the aggregation functions are expected to be
-permutation-invariant (the multiset requirement of the paper), which is a hypothesis
-to be added when proving theorems.
+Vertices are `Nat`s `0 .. n-1`. Vertex attributes, edge attributes, hidden states,
+messages and aggregates are arbitrary types, and the local functions are arbitrary
+functions. Neighbourhoods are lists and aggregation is applied to the list of messages in
+neighbour order; `Model.PermInv` states that aggregation depends only on the multiset,
+and `hid_perm` that the states are then independent of the enumeration.
 -/
 namespace Mpnn
 
-structure Graph where
+variable {XV XE H Msg A : Type}
+
+structure Graph (XV XE : Type) where
   n     : Nat
   nbrs  : Nat → List Nat        -- N_G(v)
-  vattr : Nat → Nat             -- λ_V
-  eattr : Nat → Nat → Nat       -- λ_E({u,v}); symmetric
+  vattr : Nat → XV              -- λ_V
+  eattr : Nat → Nat → XE        -- λ_E({u,v}); symmetric
 
-def Graph.verts (G : Graph) : List Nat := List.range G.n
+def Graph.verts (G : Graph XV XE) : List Nat := List.range G.n
 
-/-- Sender-state MPNN: `μ t h e`, `agg t msgs`, `φ t h a`. -/
-structure Model where
-  ι   : Nat → Nat
-  μ   : Nat → Nat → Nat → Nat
-  agg : Nat → List Nat → Nat
-  φ   : Nat → Nat → Nat → Nat
+/-- Sender-state MPNN over arbitrary data types: vertex attributes `XV`, edge
+attributes `XE`, hidden states `H`, messages `Msg`, aggregates `A`.
+`μ t h e`, `agg t msgs`, `φ t h a`. -/
+structure Model (XV XE H Msg A : Type) where
+  ι   : XV → H
+  μ   : Nat → H → XE → Msg
+  agg : Nat → List Msg → A
+  φ   : Nat → H → A → H
 
 /-- `hid G M t v` is `h_v^{(t)}`. -/
-def hid (G : Graph) (M : Model) : Nat → Nat → Nat
+def hid (G : Graph XV XE) (M : Model XV XE H Msg A) : Nat → Nat → H
   | 0,     v => M.ι (G.vattr v)
   | t + 1, v =>
     M.φ (t + 1) (hid G M t v)
       (M.agg (t + 1) ((G.nbrs v).map fun u => M.μ (t + 1) (hid G M t u) (G.eattr u v)))
+
+/-- Aggregation depends only on the multiset of messages. -/
+def Model.PermInv (M : Model XV XE H Msg A) : Prop :=
+  ∀ t (l l' : List Msg), l.Perm l' → M.agg t l = M.agg t l'
+
+/-- With multiset aggregation, the MPNN states do not depend on the enumeration of the
+neighbourhoods: two presentations of the same attributed graph give the same states. -/
+theorem hid_perm (G G' : Graph XV XE) (M : Model XV XE H Msg A) (hM : M.PermInv)
+    (hn : ∀ v, (G.nbrs v).Perm (G'.nbrs v)) (hv : G.vattr = G'.vattr)
+    (he : G.eattr = G'.eattr) : ∀ t v, hid G M t v = hid G' M t v
+  | 0, v => by simp [hid, hv]
+  | t + 1, v => by
+    have ih := hid_perm G G' M hM hn hv he t
+    simp only [hid, ih, he]
+    congr 1
+    exact hM _ _ _ ((hn v).map _)
 
 end Mpnn

@@ -61,7 +61,9 @@ with a three-vertex example.
 ## The Lean development
 
 The development uses Lean 4.37.1 (pinned in `lean/lean-toolchain`) and no
-external libraries. It contains no `sorry`.
+external libraries. It contains no `sorry`. The theorems hold for arbitrary types of
+attributes, hidden states, messages and aggregates, and arbitrary local
+functions.
 
 ```bash
 cd lean
@@ -95,9 +97,10 @@ The headline theorems are `network_terminates`, `network_deadlock_free`,
   agree. Choice, relabelling, the expression syntax, `let` and process
   definitions of the paper's full calculus are not formalised: in Lean, values
   and continuations are computed by Lean functions.
-- All data domains are the natural numbers, and the local functions are
-  arbitrary functions on them. Aggregation is applied to the received messages
-  in neighbour-list order.
+- Multisets are not used. Aggregation is a function on lists, applied to the
+  received messages in neighbour-list order; `hid_perm` and
+  `network_yields_enum` show that for permutation-invariant aggregation the
+  result does not depend on that order.
 - The locality and 1-WL sections of the paper are not mechanised.
 
 ## The reading notes

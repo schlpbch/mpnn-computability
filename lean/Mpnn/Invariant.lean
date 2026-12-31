@@ -14,22 +14,24 @@ both the output list and the input list (`step_perm`), hence:
 -/
 namespace Mpnn
 
-def Proc.Unif : Proc → Prop
+variable {XV XE H Msg A : Type}
+
+def Proc.Unif : (Proc H Msg) → Prop
   | .nil        => True
   | .out _ _ k  => k.Unif
-  | .inp _ k    => (∀ x, (k x).Unif) ∧ (∀ x, (k x).outs = (k 0).outs) ∧
-                   (∀ x, (k x).ins = (k 0).ins)
+  | .inp _ k    => (∀ x, (k x).Unif) ∧ (∀ x, (k x).outs = (k .unit).outs) ∧
+                   (∀ x, (k x).ins = (k .unit).ins)
   | .par p q    => p.Unif ∧ q.Unif
 
 /-! ### The generated network is uniform -/
 
-theorem unif_sendAll (G : Graph) (M : Model) (t v h : Nat) :
-    ∀ (ns : List Nat) (K : Proc), K.Unif → (sendAll G M t v h ns K).Unif
+theorem unif_sendAll (G : Graph XV XE) (M : Model XV XE H Msg A) (t v : Nat) (h : H) :
+    ∀ (ns : List Nat) (K : (Proc H Msg)), K.Unif → (sendAll G M t v h ns K).Unif
   | [], K, hK => by simpa [sendAll] using hK
   | u :: us, K, hK => by simp [sendAll, Proc.Unif, unif_sendAll G M t v h us K hK]
 
 theorem unif_recvAll (t v : Nat) (X Y : List Chan) :
-    ∀ (ns acc : List Nat) (K : List Nat → Proc), (∀ a, (K a).Unif) →
+    ∀ (ns : List Nat) (acc : List Msg) (K : List Msg → (Proc H Msg)), (∀ a, (K a).Unif) →
       (∀ a, (K a).outs = X) → (∀ a, (K a).ins = Y) → (recvAll t v ns acc K).Unif
   | [], acc, K, hu, _, _ => by simpa [recvAll] using hu acc
   | u :: us, acc, K, hu, ho, hi => by
@@ -38,16 +40,16 @@ theorem unif_recvAll (t v : Nat) (X Y : List Chan) :
     · simp only [recvAll_outs t v X us _ K ho]
     · simp only [recvAll_ins t v Y us _ K hi]
 
-theorem unif_vert (G : Graph) (M : Model) : ∀ k t v h, (vert G M k t v h).Unif
+theorem unif_vert (G : Graph XV XE) (M : Model XV XE H Msg A) : ∀ k t v h, (vert G M k t v h).Unif
   | 0, t, v, h => by simp [vert, Proc.Unif]
   | k + 1, t, v, h => by
     simp only [vert]
     apply unif_sendAll
     refine unif_recvAll t v
-      (Proc.outs ((fun msgs => if k = 0 then Proc.out (Chan.q t v) 0 (Proc.out (Chan.o v) (M.φ t h (M.agg t msgs)) Proc.nil)
-        else Proc.out (Chan.q t v) 0 (Proc.inp (Chan.g t v) fun _ => vert G M k (t + 1) v (M.φ t h (M.agg t msgs)))) []))
-      (Proc.ins ((fun msgs => if k = 0 then Proc.out (Chan.q t v) 0 (Proc.out (Chan.o v) (M.φ t h (M.agg t msgs)) Proc.nil)
-        else Proc.out (Chan.q t v) 0 (Proc.inp (Chan.g t v) fun _ => vert G M k (t + 1) v (M.φ t h (M.agg t msgs)))) []))
+      (Proc.outs ((fun msgs => if k = 0 then Proc.out (Chan.q t v) .unit (Proc.out (Chan.o v) (.st (M.φ t h (M.agg t msgs))) Proc.nil)
+        else Proc.out (Chan.q t v) .unit (Proc.inp (Chan.g t v) fun _ => vert G M k (t + 1) v (M.φ t h (M.agg t msgs)))) []))
+      (Proc.ins ((fun msgs => if k = 0 then Proc.out (Chan.q t v) .unit (Proc.out (Chan.o v) (.st (M.φ t h (M.agg t msgs))) Proc.nil)
+        else Proc.out (Chan.q t v) .unit (Proc.inp (Chan.g t v) fun _ => vert G M k (t + 1) v (M.φ t h (M.agg t msgs)))) []))
       _ [] _ ?_ ?_ ?_
     · intro a
       by_cases hk : k = 0
@@ -62,17 +64,17 @@ theorem unif_vert (G : Graph) (M : Model) : ∀ k t v h, (vert G M k t v h).Unif
       · simp [hk, Proc.ins]
       · simp [hk, Proc.ins, vert_ins]
 
-theorem unif_ackAll (t : Nat) : ∀ (vs : List Nat) (K : Proc), K.Unif → (ackAll t vs K).Unif
+theorem unif_ackAll (t : Nat) : ∀ (vs : List Nat) (K : (Proc H Msg)), K.Unif → (ackAll t vs K).Unif
   | [], K, h => by simpa [ackAll] using h
   | v :: vs, K, h => by simp [ackAll, Proc.Unif, unif_ackAll t vs K h]
 
-theorem unif_parAll : ∀ l : List Proc, (∀ p ∈ l, p.Unif) → (parAll l).Unif
+theorem unif_parAll : ∀ l : List (Proc H Msg), (∀ p ∈ l, p.Unif) → (parAll l).Unif
   | [], _ => by simp [parAll, Proc.Unif]
   | p :: ps, h => by
     simp only [parAll, Proc.Unif]
     exact ⟨h p (by simp), unif_parAll ps (fun q hq => h q (by simp [hq]))⟩
 
-theorem unif_ctrl (G : Graph) : ∀ r t, (ctrl G r t).Unif
+theorem unif_ctrl (G : Graph XV XE) : ∀ r t, (ctrl (H := H) (Msg := Msg) G r t).Unif
   | 0, t => by simp [ctrl, Proc.Unif]
   | r + 1, t => by
     simp only [ctrl]
@@ -87,12 +89,12 @@ theorem unif_ctrl (G : Graph) : ∀ r t, (ctrl G r t).Unif
       · simp [Proc.Unif]
       · exact unif_ctrl G r (t + 1)
 
-theorem unif_relay (t u v : Nat) : (relay t u v).Unif := by
+theorem unif_relay (t u v : Nat) : (relay (H := H) (Msg := Msg) t u v).Unif := by
   simp [relay, Proc.Unif, Proc.outs, Proc.ins]
 
-def CfgUnif (cs : List Proc) : Prop := ∀ p ∈ cs, p.Unif
+def CfgUnif (cs : List (Proc H Msg)) : Prop := ∀ p ∈ cs, p.Unif
 
-theorem network_unif (G : Graph) (M : Model) (L : Nat) : CfgUnif (network G M L) := by
+theorem network_unif (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) : CfgUnif (network G M L) := by
   intro p hp
   simp only [network, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_singleton] at hp
   rcases hp with (⟨v, _, rfl⟩ | ⟨i, _, e, _, rfl⟩) | rfl
@@ -102,13 +104,13 @@ theorem network_unif (G : Graph) (M : Model) (L : Nat) : CfgUnif (network G M L)
 
 /-! ### `flat` -/
 
-theorem flat_outs : ∀ p : Proc, (flat p).flatMap Proc.outs = p.outs := by
+theorem flat_outs : ∀ p : (Proc H Msg), (flat p).flatMap Proc.outs = p.outs := by
   intro p; induction p <;> simp [flat, Proc.outs, *]
 
-theorem flat_ins : ∀ p : Proc, (flat p).flatMap Proc.ins = p.ins := by
+theorem flat_ins : ∀ p : (Proc H Msg), (flat p).flatMap Proc.ins = p.ins := by
   intro p; induction p <;> simp [flat, Proc.ins, *]
 
-theorem flat_unif : ∀ p : Proc, p.Unif → ∀ q ∈ flat p, q.Unif := by
+theorem flat_unif : ∀ p : (Proc H Msg), p.Unif → ∀ q ∈ flat p, q.Unif := by
   intro p; induction p with
   | nil => simp [flat]
   | out ch v k ih => intro h q hq; simp [flat] at hq; subst hq; exact h
@@ -123,10 +125,10 @@ theorem flat_unif : ∀ p : Proc, p.Unif → ∀ q ∈ flat p, q.Unif := by
 
 /-! ### Preservation -/
 
-def Good (cs : List Proc) : Prop :=
+def Good (cs : List (Proc H Msg)) : Prop :=
   CfgUnif cs ∧ (cs.flatMap Proc.outs).Nodup ∧ (cs.flatMap Proc.ins).Nodup
 
-theorem step_perm {cs cs' : List Proc} (hs : Step cs cs') (hU : CfgUnif cs) :
+theorem step_perm {cs cs' : List (Proc H Msg)} (hs : Step cs cs') (hU : CfgUnif cs) :
     ∃ ch, (cs.flatMap Proc.outs).Perm (ch :: cs'.flatMap Proc.outs) ∧
           (cs.flatMap Proc.ins).Perm (ch :: cs'.flatMap Proc.ins) ∧ CfgUnif cs' := by
   cases hs with
@@ -134,8 +136,8 @@ theorem step_perm {cs cs' : List Proc} (hs : Step cs cs') (hU : CfgUnif cs) :
     have hU1 : ∀ q ∈ (Proc.out ch v p :: Proc.inp ch k :: rest), q.Unif :=
       fun q hq => hU q (h1.mem_iff.mpr hq)
     have hp : p.Unif := by simpa [Proc.Unif] using hU1 (Proc.out ch v p) (by simp)
-    obtain ⟨hk1, hk2, hk3⟩ : (∀ x, (k x).Unif) ∧ (∀ x, (k x).outs = (k 0).outs) ∧
-        (∀ x, (k x).ins = (k 0).ins) := by
+    obtain ⟨hk1, hk2, hk3⟩ : (∀ x, (k x).Unif) ∧ (∀ x, (k x).outs = (k .unit).outs) ∧
+        (∀ x, (k x).ins = (k .unit).ins) := by
       simpa [Proc.Unif] using hU1 (Proc.inp ch k) (by simp)
     have key : ∀ P K R : List Chan, (P ++ (K ++ R)).Perm (R ++ P ++ K) := by
       intro P K R
@@ -163,18 +165,18 @@ theorem step_perm {cs cs' : List Proc} (hs : Step cs cs') (hU : CfgUnif cs) :
       · exact flat_unif p hp q hq
       · exact flat_unif _ (hk1 v) q hq
 
-theorem good_step {cs cs' : List Proc} (hg : Good cs) (hs : Step cs cs') : Good cs' := by
+theorem good_step {cs cs' : List (Proc H Msg)} (hg : Good cs) (hs : Step cs cs') : Good cs' := by
   obtain ⟨ch, p1, p2, hU'⟩ := step_perm hs hg.1
   exact ⟨hU', (List.nodup_cons.mp (p1.nodup_iff.mp hg.2.1)).2,
     (List.nodup_cons.mp (p2.nodup_iff.mp hg.2.2)).2⟩
 
-theorem good_steps {cs cs' : List Proc} (hs : Steps cs cs') (hg : Good cs) : Good cs' := by
+theorem good_steps {cs cs' : List (Proc H Msg)} (hs : Steps cs cs') (hg : Good cs) : Good cs' := by
   induction hs with
   | refl => exact hg
   | head h _ ih => exact ih (good_step hg h)
 
 /-- A channel that has just fired is no longer pending anywhere. -/
-theorem step_consumes {cs cs' : List Proc} (hg : Good cs) (hs : Step cs cs') :
+theorem step_consumes {cs cs' : List (Proc H Msg)} (hg : Good cs) (hs : Step cs cs') :
     ∃ ch, ch ∈ cs.flatMap Proc.outs ∧ ch ∉ cs'.flatMap Proc.outs ∧
           ch ∈ cs.flatMap Proc.ins ∧ ch ∉ cs'.flatMap Proc.ins := by
   obtain ⟨ch, p1, p2, _⟩ := step_perm hs hg.1
@@ -182,14 +184,14 @@ theorem step_consumes {cs cs' : List Proc} (hg : Good cs) (hs : Step cs cs') :
     p2.mem_iff.mpr (by simp), (List.nodup_cons.mp (p2.nodup_iff.mp hg.2.2)).1⟩
 
 /-- Every step strictly decreases the number of pending output prefixes. -/
-theorem step_measure {cs cs' : List Proc} (hU : CfgUnif cs) (hs : Step cs cs') :
+theorem step_measure {cs cs' : List (Proc H Msg)} (hU : CfgUnif cs) (hs : Step cs cs') :
     (cs'.flatMap Proc.outs).length < (cs.flatMap Proc.outs).length := by
   obtain ⟨ch, p1, _, _⟩ := step_perm hs hU
   have := p1.length_eq
   simp only [List.length_cons] at this; omega
 
 /-- No schedule runs forever from a uniform configuration. -/
-theorem no_infinite (f : Nat → List Proc) (h0 : CfgUnif (f 0)) :
+theorem no_infinite (f : Nat → List (Proc H Msg)) (h0 : CfgUnif (f 0)) :
     ¬ ∀ n, Step (f n) (f (n + 1)) := by
   intro h
   have hu : ∀ n, CfgUnif (f n) := by
@@ -207,16 +209,16 @@ theorem no_infinite (f : Nat → List Proc) (h0 : CfgUnif (f 0)) :
 
 /-! ### Consequences for the generated network -/
 
-theorem network_good (G : Graph) (M : Model) (L : Nat) (hG : G.Wf) : Good (network G M L) :=
+theorem network_good (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wf) : Good (network G M L) :=
   ⟨network_unif G M L, network_outs_nodup G M L hG.simple, network_ins_nodup G M L hG.simple⟩
 
-theorem reachable_good (G : Graph) (M : Model) (L : Nat) (hG : G.Wf) {cs : List Proc}
+theorem reachable_good (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wf) {cs : List (Proc H Msg)}
     (h : Steps (network G M L) cs) : Good cs :=
   good_steps h (network_good G M L hG)
 
 /-- Every schedule of the generated network terminates. -/
-theorem network_terminates (G : Graph) (M : Model) (L : Nat) :
-    ¬ ∃ f : Nat → List Proc, f 0 = network G M L ∧ ∀ n, Step (f n) (f (n + 1)) := by
+theorem network_terminates (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) :
+    ¬ ∃ f : Nat → List (Proc H Msg), f 0 = network G M L ∧ ∀ n, Step (f n) (f (n + 1)) := by
   rintro ⟨f, h0, h⟩
   exact no_infinite f (h0 ▸ network_unif G M L) h
 
