@@ -8,3 +8,4 @@ import Mpnn.Rank
 import Mpnn.Progress
 import Mpnn.Value
 import Mpnn.Example
+import Mpnn.Boundary

@@ -63,8 +63,11 @@ rank argument that orders all communications consistently with every
 process's program order. We also discuss locality, the relationship to
 1-dimensional Weisfeiler--Leman expressivity, and the assumptions needed for
 effective computability. The mechanised statements are for a fragment with
-sorted neighbour enumerations; the extension to general VP-CCS semantics and to
-intermediate round-boundary correspondences is not formalised.
+sorted neighbour enumerations. Intermediate round boundaries are mechanised in
+a semantic form: every execution passes, after each round $t<L$, through a
+configuration whose pending communications are exactly those of the later
+rounds and whose vertices can only continue from the MPNN states of round $t$.
+The extension to general VP-CCS semantics is not formalised.
 \end{abstract}
 
 \noindent\textbf{Keywords:} message-passing neural networks; process calculi;
@@ -176,8 +179,8 @@ The contributions targeted by this work are:
   \item a translation into a restricted value-passing CCS fragment, with
   explicit vertex, relay, and controller processes;
   \item a correctness theorem, mechanised in Lean~4, showing that every
-  schedule of the process network terminates without deadlock and emits
-  exactly the MPNN's final vertex states; and
+  schedule of the process network terminates without deadlock, passes through
+  every round boundary, and emits exactly the MPNN's final vertex states; and
   \item an analysis of termination, locality, and the relationship between
   fixed-depth message passing and established expressivity results.
 \end{enumerate}
@@ -642,8 +645,11 @@ $H_L(v)$ on $o_v$.
 The relation is deliberately defined at round boundaries. It does not assert
 a one-to-one correspondence between every intermediate process transition
 and an MPNN transition. The mechanised correctness statement
-(Theorem~\ref{thm:main}) is the case $t=L$; correspondences at intermediate
-boundaries $t<L$ are not formalised separately.
+(Theorem~\ref{thm:main}) is the case $t=L$. For $t<L$ the mechanised statement
+(Theorem~\ref{thm:boundary}) is a semantic version of the relation: it
+characterises the boundary by the set of pending communications and by the
+values the components can still emit, not by syntactic identity of the vertex
+processes with $g_v^t(x).V_v^{t+1}(H_t(v))$.
 
 \subsection{Protocol lemmas}
 
@@ -804,6 +810,55 @@ For every schedule, the terminal configuration $P$ satisfies $C_L\R P$ in the
 sense of Definition~\ref{def:rb}.
 \end{corollary}
 
+\begin{theorem}[Intermediate round boundaries]\label{thm:boundary}
+Let $(G,M,L)$ be well-formed, $N=\llbracket G,M,L\rrbracket$, and $1\le t<L$.
+Every execution from $N$ to a terminal configuration passes through a
+configuration $P_t$ such that:
+\begin{enumerate}
+  \item \emph{Pending communications.} The internal channels with a pending
+  prefix in $P_t$ are exactly the releases $g_v^t$, $v\in V$, together with all
+  channels of rounds $t+1,\ldots,L$. In particular no communication of a round
+  $\le t$ other than the releases is pending, and no communication of a later
+  round has taken place.
+  \item \emph{Values.} Every component of $P_t$ is sound in the sense of
+  Lemma~\ref{lem:sound}: every output it can still perform carries the value
+  prescribed by the MPNN. In particular the round-$(t+1)$ messages that vertex
+  $v$ sends after its release are $\mu_{t+1}(h_v^{(t)},\lambda_E(v,u))$.
+\end{enumerate}
+$P_t$ is the configuration reached by the rendezvous on the last
+acknowledgement $q_{v_n}^t$ of round $t$.
+\end{theorem}
+
+\begin{proof}
+By Theorem~\ref{thm:main}(2) the acknowledgement $q_{v_n}^t$ is consumed at
+some step of the execution; let $P$ be the configuration before that step and
+$P_t$ the one after it. Part (2) is Lemma~\ref{lem:sound}. For part (1) we use a
+thread invariant, preserved by every step: each component of a reachable
+configuration is a residual of the controller, a pending release, a relay or
+its pending output, or a residual of a vertex process whose sequence of
+internal prefixes is a suffix of the sequence of the initial process $V_v^1$.
+
+\emph{Downward closure.} In $P$ the controller residual is waiting for
+$q_{v_n}^t$; it is the only controller residual, since two would share a later
+input channel, contradicting Lemma~\ref{lem:preserved}. Hence all
+$q_{v}^t$ with $v\ne v_n$ are consumed, and $q_{v_n}^t$ is the head of the
+residual of $v_n$. By the suffix property and Lemma~\ref{lem:rank}, no vertex
+residual contains a prefix that precedes its own $q_v^t$. Every channel of a
+round $\le t$ other than a release $g^t$ has such a prefix in exactly one
+vertex thread, so none is pending.
+
+\emph{Upward closure.} The controller residual in $P$ contains the outputs
+$g_v^t$ and all later acknowledgement inputs, so these are pending. The partner
+of $g_v^t$ lies in the residual of vertex $v$, which by the suffix property
+contains every later prefix of $V_v^1$; this covers all $c$ and $d$ channels of
+later rounds.
+
+The step from $P$ to $P_t$ removes exactly $q_{v_n}^t$
+(Lemma~\ref{lem:preserved}).
+\emph{Mechanised:} \lean{shape\_step}, \lean{AtAck.lower},
+\lean{AtAck.upper}, \lean{AtAck.pending}, \lean{network\_boundary}.
+\end{proof}
+
 \begin{remark}[Scope of the mechanisation]
 The Lean development covers exactly the fragment used here and differs from the
 informal text in the following ways.
@@ -820,8 +875,11 @@ informal text in the following ways.
   composed with the list-to-multiset map.
   \item The statements of Theorem~\ref{thm:main} are for well-formed instances
   (Definition~\ref{def:wf}).
-  \item Correspondences at intermediate round boundaries $t<L$, the general
-  communication count, and the results of Sections~\ref{sec:locality} and~\ref{sec:discussion} (locality, 1-WL,
+  \item Intermediate round boundaries are mechanised in the semantic form of
+  Theorem~\ref{thm:boundary}; the syntactic form of Definition~\ref{def:rb}
+  for $t<L$ (identity of each vertex process with
+  $g_v^t(x).V_v^{t+1}(H_t(v))$) is not.
+  \item The general communication count and the results of Sections~\ref{sec:locality} and~\ref{sec:discussion} (locality, 1-WL,
   effective computability, calculus comparisons) are not mechanised. The
   communication count is checked by computation for the worked example of
   Appendix~\ref{app:example}.
@@ -1036,8 +1094,9 @@ The current approach has several limitations:
   numerical semantics are not formalised here.
   \item The process network is generated for a particular finite input graph
   and depth.
-  \item The correspondence is formulated at round boundaries. No
-  full-abstraction result or bisimulation-preservation theorem is claimed.
+  \item The correspondence is formulated at round boundaries, and for
+  intermediate boundaries only in the semantic form of
+  Theorem~\ref{thm:boundary}. No full-abstraction result or bisimulation-preservation theorem is claimed.
   \item The mechanised correctness, termination, and deadlock-freedom results
   are for well-formed instances: finite, simple, symmetric graphs with at least
   one vertex, at least one round, and a fixed ascending neighbour enumeration.
@@ -1063,7 +1122,9 @@ the configuration in which each vertex emits its final MPNN state. The proof
 decomposes into a channel-use invariant (exactly one message per channel),
 preservation of that invariant by every rendezvous, a value-soundness invariant
 that carries the MPNN equations through the protocol, and a rank argument that
-orders all communications consistently with every process's program order. All of
+orders all communications consistently with every process's program order. A
+thread invariant additionally shows that every execution passes through each
+intermediate round boundary (Theorem~\ref{thm:boundary}). All of
 these statements are mechanised in Lean~4 (Appendix~\ref{app:lean}).
 
 The analysis separates locality, WL-based expressivity, and effective
@@ -1077,8 +1138,9 @@ of Section~\ref{sec:locality} are not mechanised.
 
 Several steps remain. First, the VP-CCS operational semantics should be given
 in full, and the mechanised fragment extended to it. Second, the
-correspondence at intermediate round boundaries, and the extension to
-receiver-dependent messages and to asynchronous or lossy communication, should
+intermediate round-boundary result should be strengthened from its semantic
+form to syntactic identity of the vertex processes, and the extension to
+receiver-dependent messages and to asynchronous or lossy communication should
 be formalised. Third, the Lean development should be generalised from
 $\mathbb N$-valued data to arbitrary data types. Finally, a uniform effective
 construction and complexity bounds would be needed for a computability
@@ -1108,8 +1170,8 @@ The obligations of the first draft of this paper are resolved as follows.
   \item \textbf{Progress and deadlock-freedom:} \emph{done}, for well-formed
   instances including isolated vertices (Theorem~\ref{thm:main}).
   \item \textbf{State correspondence:} \emph{done} end to end
-  (Lemma~\ref{lem:sound}, Theorem~\ref{thm:main}); intermediate round
-  boundaries are not separately formalised.
+  (Lemma~\ref{lem:sound}, Theorem~\ref{thm:main}), and at intermediate round
+  boundaries in semantic form (Theorem~\ref{thm:boundary}).
   \item \textbf{Uniformity and computability:} \emph{open}; no uniform effective
   construction or complexity bound is given.
 \end{enumerate}
@@ -1137,6 +1199,7 @@ File & Content \\
 \texttt{Rank} & ranks and program order (Lemma~\ref{lem:rank}) \\
 \texttt{Progress} & progress invariant, deadlock-freedom (Theorem~\ref{thm:main}(2)) \\
 \texttt{Value} & value soundness and correctness (Lemma~\ref{lem:sound}, Theorem~\ref{thm:main}(3)) \\
+\texttt{Boundary} & thread invariant, intermediate round boundaries (Theorem~\ref{thm:boundary}) \\
 \texttt{Example} & the three-vertex example of Appendix~\ref{app:example} \\
 \bottomrule
 \end{tabular}
