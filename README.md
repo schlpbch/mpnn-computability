@@ -80,18 +80,21 @@ lake build
 | `Boundary` | thread invariant; pending channels at round boundaries |
 | `Trace` | traces: exactly-once delivery, phase order, barrier, communication count |
 | `Forms` | the syntactic form of vertex processes at round boundaries |
+| `Lts` | labelled transition system; its internal transitions coincide with steps; observable output |
 | `Example` | a three-vertex example checked by computation |
 
 The headline theorems are `network_terminates`, `network_deadlock_free`,
-`network_correct`, `trace_perm`, `trace_values`, `round_order`, `trace_length`
-and `network_boundary_syntactic`.
+`network_correct`, `trace_perm`, `trace_values`, `round_order`, `trace_length`,
+`network_boundary_syntactic` and `network_yields`.
 
 ### What is not mechanised
 
-- The mechanised semantics is the rendezvous step relation on the fragment the
-  translation uses (prefix, parallel composition, global restriction). The
-  paper's full labelled transition system, and the proposition relating it to
-  the step relation, are proved on paper only.
+- The mechanised semantics covers the fragment the translation uses (prefix,
+  parallel composition, global restriction), both as a step relation on
+  configurations and as a labelled transition system, which are proved to
+  agree. Choice, relabelling, the expression syntax, `let` and process
+  definitions of the paper's full calculus are not formalised: in Lean, values
+  and continuations are computed by Lean functions.
 - All data domains are the natural numbers, and the local functions are
   arbitrary functions on them. Aggregation is applied to the received messages
   in neighbour-list order.

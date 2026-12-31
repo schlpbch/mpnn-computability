@@ -66,9 +66,9 @@ that no communication crosses a round boundary, that the number of
 communications is $2L|\overrightarrow E|+2Ln-n$, and that after every round $t$
 each execution passes through a configuration in which the process of each
 vertex $v$ is exactly the continuation holding the MPNN state $h_v^{(t)}$. All
-of these results are mechanised in Lean~4, for arbitrary local functions. The
-labelled transition semantics of full VP-CCS and its relation to the mechanised
-step relation are given on paper. We also relate the encoding to locality and
+of these results are mechanised in Lean~4, for arbitrary local functions,
+including the agreement between the labelled transition semantics and the
+step relation on the fragment of VP-CCS that the translation uses. We also relate the encoding to locality and
 to the 1-dimensional Weisfeiler--Leman bound, which transfer to it unchanged.
 \end{abstract}
 
@@ -965,10 +965,12 @@ single fixed finite process term represents all possible input graphs.
 The results of this section concern the translation of
 Section~\ref{sec:encoding}. The lemmas and theorems are mechanised in Lean~4
 (Appendix~\ref{app:lean}); names of the form \lean{theorem\_name} refer to the
-corresponding Lean theorems. The exceptions are Proposition~\ref{prop:steps}
-and Corollary~\ref{cor:obs}, which relate the mechanised step relation to the
-labelled transition semantics of Section~\ref{sec:vpccs} and are proved on
-paper.
+corresponding Lean theorems. Proposition~\ref{prop:steps} and
+Corollary~\ref{cor:obs}, which relate the step relation to the labelled
+transition semantics of Section~\ref{sec:vpccs}, are mechanised for the
+fragment used by the translation, with data evaluation carried out in the
+meta-language; see the remark on the scope of the mechanisation at the end
+of this section.
 
 \subsection{Well-formed instances}
 
@@ -1031,9 +1033,14 @@ $\tau$ transition under the top-level restriction can therefore use only
 application of \rn{Com}, to two head prefixes of opposite polarity on
 the same channel. Conversely any such pair yields a $\tau$ transition. For the
 observation, an output transition passes \rn{Res} only on a channel
-outside $A$, that is, on some $o_w$. This proposition is a paper argument; the
-Lean development takes configurations and steps as its definition of the
-semantics.
+outside $A$, that is, on some $o_w$.
+\emph{Mechanised}, for processes built from prefixes and parallel composition
+under the top-level restriction, with the rules \rn{Out}, \rn{In}, \rn{Par},
+\rn{Com}, and \rn{Res}: \lean{tau\_step}, \lean{step\_tau},
+\lean{taus\_steps}, \lean{steps\_taus}, \lean{stable\_iff}, \lean{obs\_iff}.
+The absorption of \rn{Let} and \rn{Def} by structural congruence is not
+mechanised: in Lean, expressions are evaluated and definitions unfolded in the
+meta-language.
 \end{proof}
 
 \subsection{Round-boundary relation}
@@ -1304,9 +1311,16 @@ informal text in the following ways.
   components, with input binders represented as functions (higher-order abstract
   syntax), so variable capture does not arise. Choice and relabelling are not
   used by the translation and are not formalised. The labelled transition
-  system of Definition~\ref{def:lts} is not mechanised; its relation to
-  configurations and steps is Proposition~\ref{prop:steps}, and the passage
-  from Theorem~\ref{thm:main} to Corollary~\ref{cor:obs} rests on it.
+  system of Definition~\ref{def:lts} is mechanised for the same fragment: the
+  rules \rn{Out}, \rn{In}, \rn{Par}, \rn{Com}, and \rn{Res} for one top-level
+  restriction of all internal channels. Its internal transitions are proved
+  to coincide with steps, up to permutation of the components
+  (Proposition~\ref{prop:steps}), and Corollary~\ref{cor:obs} is proved for
+  it. The expression syntax, $\Let$, process definitions, and structural
+  congruence have no counterpart in Lean, where output values and
+  continuations are computed by Lean functions; that the paper's
+  administrative rules \rn{Let} and \rn{Def} agree with this evaluation is
+  not mechanised.
   \item All data domains are instantiated with $\mathbb N$ and the local
   functions are arbitrary functions on $\mathbb N$ (the proofs do not inspect
   data), with aggregation applied to the received list in the order of the
@@ -1539,11 +1553,10 @@ The current approach has several limitations:
   \item The mechanised correctness, termination, and deadlock-freedom results
   are for well-formed instances: finite simple undirected graphs with at least
   one vertex, and at least one round.
-  \item The mechanised semantics covers only the VP-CCS fragment used by the
-  translation (prefix, parallel composition, global restriction); the full
-  labelled transition system of Definition~\ref{def:lts} and its relation to
-  the mechanised step relation (Proposition~\ref{prop:steps}) are proved on
-  paper only.
+  \item The mechanised semantics, including the labelled transition system,
+  covers only the VP-CCS fragment used by the translation (prefix, parallel
+  composition, global restriction). Choice, relabelling, the expression
+  syntax, $\Let$, and process definitions are defined on paper only.
 \end{itemize}
 
 \section{Conclusion and Future Work}
@@ -1569,8 +1582,9 @@ once, that phases and rounds are completed in order
 (Theorem~\ref{thm:trace}), and that every execution passes through each
 round boundary with exactly the vertex processes prescribed by the MPNN
 (Theorem~\ref{thm:boundary}). All of these statements are mechanised in
-Lean~4 (Appendix~\ref{app:lean}); the relation between the mechanised step
-relation and the labelled transition semantics is proved on paper.
+Lean~4 (Appendix~\ref{app:lean}), together with the agreement between the
+step relation and the labelled transition semantics on the fragment used by
+the translation.
 
 The analysis separates locality, WL-based expressivity, and effective
 computability. Fixed-depth message passing restricts the radius over which
@@ -1582,8 +1596,9 @@ operations; it does not follow from finite process syntax alone. These results
 of Section~\ref{sec:locality} are not mechanised.
 
 Several steps remain. First, the mechanisation should be extended from the
-fragment used by the translation to the full labelled transition system of
-Section~\ref{sec:lts}, including Proposition~\ref{prop:steps}. Second, the extension to
+fragment used by the translation to the full calculus of
+Section~\ref{sec:vpccs}, with a deep embedding of expressions, $\Let$, and
+process definitions. Second, the extension to
 receiver-dependent messages and to asynchronous or lossy communication should
 be formalised. Third, the Lean development should be generalised from
 $\mathbb N$-valued data to arbitrary data types. Finally, a uniform effective
@@ -1675,6 +1690,7 @@ By Proposition~\ref{prop:steps}, maximal sequences of internal steps correspond
 to maximal executions, stable processes to terminal configurations, and the
 observation of a terminal configuration is the set of its pending outputs on
 the $o_v$. The claim is then Theorem~\ref{thm:main}.
+\emph{Mechanised:} \lean{network\_lts\_terminates}, \lean{network\_yields}.
 \end{proof}
 
 \begin{proof}[Proof of Theorem~\ref{thm:trace}]
@@ -1733,10 +1749,11 @@ The obligations of the first draft of this paper are resolved as follows.
 \begin{enumerate}
   \item \textbf{Complete syntax and semantics:} \emph{done on paper, partly
   mechanised}. The data language, process syntax, labelled transition system,
-  and observable output semantics are defined in Section~\ref{sec:vpccs}. The
-  semantics of the fragment used by the translation is mechanised; the full
-  transition system (choice, relabelling, process definitions) and
-  Proposition~\ref{prop:steps} are not.
+  and observable output semantics are defined in Section~\ref{sec:vpccs}. For
+  the fragment used by the translation, the step relation, the labelled
+  transition system, and their agreement (Proposition~\ref{prop:steps}) are
+  mechanised; choice, relabelling, the expression syntax, $\Let$, and process
+  definitions are not.
   \item \textbf{Well-formed translation:} \emph{done}. Channel names are unique
   and each channel has one sender and one receiver (Lemma~\ref{lem:use}).
   \item \textbf{Message completeness and exactly-once delivery:} \emph{done}
@@ -1781,6 +1798,7 @@ File & Content \\
 \texttt{Boundary} & thread invariant, pending channels at round boundaries (Theorem~\ref{thm:boundary}(1,2)) \\
 \texttt{Trace} & traces: delivery, order, barrier, count (Theorem~\ref{thm:trace}) \\
 \texttt{Forms} & table of vertex residuals, syntactic boundary (Theorem~\ref{thm:boundary}(3)) \\
+\texttt{Lts} & labelled transitions, agreement with steps, observable output (Proposition~\ref{prop:steps}, Corollary~\ref{cor:obs}) \\
 \texttt{Example} & the three-vertex example of Appendix~\ref{app:example} \\
 \bottomrule
 \end{tabular}
