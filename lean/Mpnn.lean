@@ -12,3 +12,4 @@ import Mpnn.Boundary
 import Mpnn.Trace
 import Mpnn.Forms
 import Mpnn.Lts
+import Mpnn.Locality

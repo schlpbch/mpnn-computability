@@ -83,6 +83,7 @@ lake build
 | `Trace` | traces: exactly-once delivery, phase order, barrier, communication count |
 | `Forms` | the syntactic form of vertex processes at round boundaries |
 | `Lts` | labelled transition system; its internal transitions coincide with steps; observable output |
+| `Locality` | radius-`L` locality of the MPNN states (`hid_local`) |
 | `Example` | a three-vertex example checked by computation |
 
 The headline theorems are `network_terminates`, `network_deadlock_free`,
@@ -94,14 +95,16 @@ The headline theorems are `network_terminates`, `network_deadlock_free`,
 - The mechanised semantics covers the fragment the translation uses (prefix,
   parallel composition, global restriction), both as a step relation on
   configurations and as a labelled transition system, which are proved to
-  agree. Choice, relabelling, the expression syntax, `let` and process
-  definitions of the paper's full calculus are not formalised: in Lean, values
+  agree. The expression syntax, `let` and process definitions of the
+  paper's calculus are not formalised: in Lean, values
   and continuations are computed by Lean functions.
 - Multisets are not used. Aggregation is a function on lists, applied to the
   received messages in neighbour-list order; `hid_perm` and
   `network_yields_enum` show that for permutation-invariant aggregation the
   result does not depend on that order.
-- The locality and 1-WL sections of the paper are not mechanised.
+- The 1-WL theorem is cited from the literature and not mechanised. Locality
+  is mechanised for graphs with the same vertex names; its corollary for
+  isomorphic neighbourhoods is not.
 
 ## The reading notes
 

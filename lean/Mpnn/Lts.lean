@@ -1,4 +1,5 @@
 import Mpnn.Boundary
+import Mpnn.Locality
 /-!
 # Labelled transition system and its relation to configurations and steps
 
@@ -7,7 +8,7 @@ restricted to the fragment used by the translation: output prefix, input
 prefix, parallel composition, and one top-level restriction of all internal
 channels. Expressions, `let`, and definition unfolding are evaluated in the
 meta-language (input continuations are Lean functions), as in the rest of the
-development; `τ` prefix, choice, and relabelling do not occur in the fragment.
+development.
 
 Main results (Proposition `prop:steps`, Corollary `cor:obs`):
 
@@ -519,5 +520,17 @@ theorem network_yields_enum (G G' : Graph XV XE) (M : Model XV XE H Msg A) (L : 
     (∃ p', RTrans p (.out ch v) p') ↔ ∃ w, w < G.n ∧ ch = Chan.o w ∧ v = .st (hid G M L w) := by
   rw [network_yields G' M L hG' hL hs hst ch v, hn']
   simp only [hid_perm G G' M hM hn hv he]
+
+/-- Locality transfers to the encoding: the value the network of `G` offers on `o_v`
+is determined by the radius-`L` neighbourhood of `v`. -/
+theorem network_yields_local (G G' : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat)
+    (hG : G.Wfp) (hL : 1 ≤ L) {v : Nat} (hloc : LocalEq G G' L v)
+    {p : (Proc H Msg)} (hs : Taus (netProc G M L) p) (hst : Stable p)
+    {x : Val H Msg} (hx : ∃ p', RTrans p (.out (Chan.o v) x) p') :
+    x = .st (hid G' M L v) := by
+  obtain ⟨w, _, hw, hxw⟩ := (network_yields G M L hG hL hs hst (Chan.o v) x).mp hx
+  injection hw with hw
+  subst hw
+  rw [hxw, hid_local G G' M L v hloc]
 
 end Mpnn
