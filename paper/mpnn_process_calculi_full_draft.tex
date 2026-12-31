@@ -11,6 +11,8 @@
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage[numbers,sort&compress]{natbib}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
 \usepackage[hidelinks]{hyperref}
 
 \geometry{margin=2.6cm}
@@ -46,37 +48,32 @@ A Formal Characterisation of Fixed-Depth Graph Neural Networks}
 \maketitle
 
 \begin{abstract}
-Message-Passing Neural Networks (MPNNs) compute graph representations by
-iteratively exchanging information between adjacent vertices. Their
-mathematical definitions specify local message generation, aggregation, and
-state update, but typically abstract from the communication protocol and
-synchronisation structure underlying an execution. This paper develops a
-process-algebraic representation of a restricted class of fixed-depth MPNNs.
-We define an operational model for finite attributed graphs and introduce a
-restricted value-passing extension of the Calculus of Communicating Systems,
-called VP-CCS, in which vertices, directed-edge relays, and a round controller
-are represented as interacting processes. For well-formed instances we prove,
-and have mechanised in Lean~4, that every schedule of the generated process
-network terminates, that no schedule deadlocks, and that every schedule ends in
-the same configuration, in which the network emits exactly the final vertex
-states computed by the MPNN. The proof rests on a channel-use invariant
-(each channel carries exactly one message), a value-soundness invariant, and a
-rank argument that orders all communications consistently with every
-process's program order. We also discuss locality, the relationship to
-1-dimensional Weisfeiler--Leman expressivity, and the assumptions needed for
-effective computability. The mechanised statements are for a fragment with
-sorted neighbour enumerations. Intermediate round boundaries are mechanised in
-a semantic form: every execution passes, after each round $t<L$, through a
-configuration whose pending communications are exactly those of the later
-rounds and whose vertices can only continue from the MPNN states of round $t$.
-The full labelled transition semantics of VP-CCS is defined on paper; only the
-fragment used by the translation is mechanised.
+Message-Passing Neural Networks (MPNNs) are defined by equations for local
+message generation, aggregation, and state update. The definition treats each
+round as one simultaneous step and says nothing about the communication
+protocol that realises it. We give such a protocol and prove it correct. Every
+fixed-depth, sender-state MPNN on a finite attributed graph is translated into
+a finite term of VP-CCS, a value-passing fragment of the Calculus of
+Communicating Systems with ordinary interleaving semantics, in which vertices,
+directed-edge relays, and a round controller are separate processes and a round
+is built from individual rendezvous and an acknowledgement--release barrier.
+Our main theorem states that, for every finite simple graph with at least one
+vertex, every schedule of the generated network terminates, none deadlocks, and
+all end by offering exactly the final vertex states of the MPNN. We further
+prove that every message is delivered exactly once with its prescribed value,
+that each vertex completes its send and receive phases before acknowledging,
+that no communication crosses a round boundary, that the number of
+communications is $2L|\overrightarrow E|+2Ln-n$, and that after every round $t$
+each execution passes through a configuration in which the process of each
+vertex $v$ is exactly the continuation holding the MPNN state $h_v^{(t)}$. All
+of these results are mechanised in Lean~4, for arbitrary local functions. The
+labelled transition semantics of full VP-CCS and its relation to the mechanised
+step relation are given on paper. We also relate the encoding to locality and
+to the 1-dimensional Weisfeiler--Leman bound, which transfer to it unchanged.
 \end{abstract}
 
 \noindent\textbf{Keywords:} message-passing neural networks; process calculi;
 CCS; operational semantics; graph neural networks; distributed computation
-
-\tableofcontents
 
 \section{Introduction}
 
@@ -211,20 +208,23 @@ The MPNN framework of Gilmer et al.~\cite{gilmer2017} abstracts a family of
 graph neural networks, going back to Scarselli et al.~\cite{scarselli2009} and
 including graph convolutional networks~\cite{kipf2017} and
 GraphSAGE~\cite{hamilton2017}, into rounds of message generation, aggregation,
-and update. Xu et al.~\cite{xu2019} and Morris et al.~\cite{morris2019} showed
-that the power of such networks to distinguish graphs is bounded by the
-1-dimensional Weisfeiler--Leman colour refinement
-procedure~\cite{weisfeiler1968}, and that the bound is attained by suitable
-architectures; Morris et al.~\cite{morris2023} survey the resulting line of
-work. Barcel\'o et al.~\cite{barcelo2020} and Grohe~\cite{grohe2021} relate the
-same class to fragments of first-order logic with counting. These results
-characterise \emph{which functions} an MPNN can compute. The present paper
-addresses a different question: \emph{how} a fixed MPNN computation is carried
-out as a communication protocol, and which properties of that protocol can be
-proved. We reuse the 1-WL bound only by transfer (Section~\ref{sec:locality}).
+and update. Xu et al.~\cite{xu2019} and Morris et al.~\cite{morris2019} proved
+that two graphs that are not distinguished by the 1-dimensional
+Weisfeiler--Leman colour refinement procedure~\cite{weisfeiler1968} are not
+distinguished by any such network, and that the bound is attained by
+architectures with injective aggregation and update; Morris et
+al.~\cite{morris2023} survey the resulting line of work. Barcel\'o et
+al.~\cite{barcelo2020} and Grohe~\cite{grohe2021} relate the same class to
+fragments of first-order logic with counting. These results characterise
+\emph{which functions} an MPNN can compute. The present paper addresses a
+different question: \emph{how} a fixed MPNN computation is carried out as a
+communication protocol, and which properties of that protocol can be proved.
+We use the 1-WL bound only by transfer (Section~\ref{sec:locality}).
 
-\paragraph{MPNNs as distributed algorithms.}
-The closest prior work views MPNNs through distributed computing.
+\paragraph{The closest formal models.}
+Four groups of existing formal models are close to ours.
+
+\emph{(a) Distributed-computing models of MPNNs.}
 Loukas~\cite{loukas2020} relates MPNNs to the LOCAL model of
 Linial~\cite{linial1992} and Peleg~\cite{peleg2000} and derives limits in terms
 of depth and width, and Sato et al.~\cite{sato2019} relate classes of graph
@@ -233,17 +233,33 @@ models of anonymous message-passing networks go back to
 Angluin~\cite{angluin1980}; Hella et al.~\cite{hella2015} classify weak variants
 of them and characterise them by modal logics. Xu et al.~\cite{xu2020} argue
 that MPNNs align structurally with dynamic-programming algorithms. In all of
-these, the synchronous round is a primitive of the model. Faber and
-Wattenhofer~\cite{faber2024} drop this assumption and propose graph neural
-networks in which vertices react to individual messages asynchronously; this
-is a different model, with different expressive power, whereas we keep the
-synchronous MPNN function and study its realisation under interleaving. Our encoding instead
-\emph{implements} the round structure by explicit acknowledgement and release
-communications, and proves that the implementation is correct under every
-interleaving. The radius-$L$ locality statement of Section~\ref{sec:locality}
-is the standard locality property of $L$-round algorithms in the LOCAL model.
+these models a synchronous round is a primitive step: all vertices send,
+receive, and update simultaneously. They are models \emph{of what is computed
+in $L$ rounds}, and they are the source of the locality statement of
+Section~\ref{sec:locality}.
 
-\paragraph{Synchronisation of rounds.}
+\emph{(b) Formal languages and semantics for graph neural networks.}
+Belenchia et al.~\cite{belenchia2023,belenchia2026} define $\mu\mathcal G$, a
+domain-specific language for programming graph neural networks, with a
+denotational semantics, an equivalent operational semantics, and a type system
+with a soundness theorem. Geerts et al.~\cite{geerts2022} define a language in
+which MPNNs are expressed as transformers of global feature maps and study its
+expressive power. These are the closest existing \emph{formal semantics of
+graph neural networks}. As far as we can tell from the published descriptions,
+they give the meaning of a network as a function on labelled graphs, with a
+message-passing layer as one semantic operation; they do not represent vertices
+as concurrent processes and do not consider schedules.
+
+\emph{(c) Asynchronous graph neural networks.}
+Faber and Wattenhofer~\cite{faber2024} propose graph neural networks in which
+vertices react to individual messages asynchronously; this is a different
+model, with different expressive power. Dudzik et al.~\cite{dudzik2024} give
+algebraic conditions on message and update functions under which a network's
+result is invariant under forms of asynchronous execution. Both change or
+constrain the functions being computed. We keep an arbitrary synchronous MPNN
+and obtain schedule-independence from the communication protocol instead.
+
+\emph{(d) Round-based distributed computation.}
 Realising synchronous rounds on top of an interleaving semantics is the problem
 solved by synchronisers~\cite{awerbuch1985,lynch1996}. Our controller is a
 centralised barrier of this kind: it collects one acknowledgement per vertex
@@ -252,8 +268,16 @@ supersteps of the bulk-synchronous parallel model~\cite{valiant1990} and of
 vertex-centric graph processing systems such as Pregel~\cite{malewicz2010},
 whose programming model (each vertex receives messages, updates its state, and
 sends messages to its neighbours in every superstep) closely resembles an MPNN
-layer. We do not aim at an efficient synchroniser; the controller is the
-simplest protocol for which the correspondence can be stated and proved.
+layer. That an interleaved execution can be read as a sequence of rounds when
+no message crosses a round boundary is the idea of communication-closed layers
+of Elrad and Francez~\cite{elrad1982}, which also underlies round-based models
+such as the Heard-Of model~\cite{charronbost2009}; our barrier-correctness
+result (Theorem~\ref{thm:trace}(4)) is a communication-closedness property of
+the generated network. Mechanised verification of distributed protocols under
+explicit network semantics is well established, for example in
+Verdi~\cite{wilcox2015}. None of this work concerns graph neural networks, and
+we do not aim at an efficient synchroniser; the controller is the simplest
+protocol for which the correspondence can be stated and proved.
 
 \paragraph{Process calculi with value passing.}
 CCS is due to Milner~\cite{milner1980,milner1989}, who also treats value
@@ -262,11 +286,11 @@ value-passing processes were developed by Hennessy and
 Ing\'olfsd\'ottir~\cite{hennessy1993} and, in symbolic form, by Hennessy and
 Lin~\cite{hennessy1995}. The $\pi$-calculus~\cite{milner1992} adds mobility of
 channel names, which our static-topology encoding does not need
-(Proposition~\ref{prop:nomobility}). We use only a small fragment (prefix,
-parallel composition, restriction, and early instantiation of received values)
-and do not develop a behavioural equivalence.
+(Proposition~\ref{prop:nomobility}). We use a standard early labelled
+transition semantics (Section~\ref{sec:vpccs}) and do not develop a
+behavioural equivalence.
 
-\paragraph{Mechanised concurrency theory.}
+\paragraph{Mechanised concurrency theory and verification of MPNNs.}
 Process calculi have been formalised in proof assistants many times; for
 example, Honsell et al.~\cite{honsell2001} formalise the $\pi$-calculus in Coq
 using higher-order abstract syntax, and Bengtson and Parrow~\cite{bengtson2009}
@@ -282,8 +306,38 @@ been studied in the sense of deciding input--output properties of a trained
 network, such as output reachability and robustness, for which S\"alzer and
 Lange~\cite{salzer2023} establish undecidability and decidability results.
 That question concerns the function computed by the network; ours concerns the
-protocol that computes it. We are not aware of prior work that encodes MPNNs
-in a process calculus or mechanises the correctness of such an encoding.
+protocol that computes it.
+
+\paragraph{What the encoding adds.}
+Relative to the work above, the contribution is the following combination,
+which we have not found elsewhere.
+\begin{enumerate}
+  \item \emph{The round is implemented, not assumed.} The models of group (a)
+  and the semantics of group (b) take the simultaneous round or layer as a
+  primitive. We give a translation of every sender-state MPNN instance into a
+  finite term of a process calculus with ordinary interleaving semantics, in
+  which a round arises from individual rendezvous and an explicit
+  acknowledgement--release barrier.
+  \item \emph{Correctness for every schedule, for arbitrary local functions.}
+  Every execution terminates, none deadlocks, and all end by offering exactly
+  the final MPNN states (Theorem~\ref{thm:main}, Corollary~\ref{cor:obs}). No
+  algebraic condition on the message, aggregation, or update functions is
+  needed, in contrast to group (c).
+  \item \emph{A protocol-level account of each execution.} Every message is
+  delivered exactly once with its prescribed value, each vertex completes its
+  send and receive phases before acknowledging, no communication crosses a
+  round boundary, and the number of communications is determined
+  (Theorem~\ref{thm:trace}). Every execution passes through each MPNN
+  configuration $C_t$ in the precise sense of the round-boundary
+  correspondence (Theorem~\ref{thm:boundary}).
+  \item \emph{Machine-checked proofs.} These statements are proved in Lean~4
+  for all well-formed graphs, depths, and local functions.
+\end{enumerate}
+The encoding does not add expressive power, does not address learning, and
+does not improve on known synchronisers. The 1-WL bound and the locality
+property are existing results, which we cite and transfer. We are not aware of
+prior work that encodes MPNNs in a process calculus or mechanises the
+correctness of a concurrent realisation of MPNN rounds.
 
 \section{Preliminaries and MPNN Model}
 \label{sec:prelim}
@@ -352,8 +406,10 @@ For isolated vertices, the model requires $\operatorname{AGG}_t(\varnothing)$
 to be defined.
 
 \begin{remark}[Scope of the message function]
-The sender-state restriction in \eqref{eq:message} is intentional. A more
-general MPNN may use a receiver-dependent message function
+The definition follows the MPNN framework of Gilmer et
+al.~\cite{gilmer2017}, restricted to messages that depend on the sender only.
+The sender-state restriction in \eqref{eq:message} is intentional. The general
+framework allows a receiver-dependent message function
 $\mu_t(h_u,h_v,\lambda_E(\{u,v\}))$. Such a model is not covered by the
 translation developed below unless the receiver state is additionally made
 available to the sender or relay. The two formulations must not be conflated.
@@ -665,6 +721,65 @@ No channel name is transmitted as a data value.
 \section{Process-Algebraic Encoding}
 \label{sec:encoding}
 
+Figure~\ref{fig:overview} gives an overview of the three kinds of processes and
+of the channels that connect them; the definitions follow.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  >={Stealth[length=2mm]},
+  proc/.style={draw, rounded corners=2pt, minimum height=8mm, minimum width=15mm, font=\small},
+  relay/.style={draw, minimum height=6mm, minimum width=11mm, font=\small},
+  lab/.style={font=\scriptsize, inner sep=1.5pt},
+  ctl/.style={densely dashed}]
+  % (a) topology for one edge {u,v} in round t
+  \node[proc] (u) at (0,0) {$V_u^t$};
+  \node[proc] (v) at (7,0) {$V_v^t$};
+  \node[relay] (ruv) at (3.5,0.75) {$R_{u,v}^t$};
+  \node[relay] (rvu) at (3.5,-0.75) {$R_{v,u}^t$};
+  \node[proc, minimum width=24mm] (b) at (3.5,-2.9) {$\mathrm{Barrier}_t$};
+  \draw[->] (u.north east) -- node[lab, above, sloped] {$c_{u,v}^t$} (ruv.west);
+  \draw[->] (ruv.east) -- node[lab, above, sloped] {$d_{u,v}^t$} (v.north west);
+  \draw[->] (v.south west) -- node[lab, below, sloped] {$c_{v,u}^t$} (rvu.east);
+  \draw[->] (rvu.west) -- node[lab, below, sloped] {$d_{v,u}^t$} (u.south east);
+  \draw[->, ctl] ([xshift=-2mm]u.south) |- node[lab, pos=0.25, left] {$q_u^t$} ([yshift=-1.5mm]b.west);
+  \draw[->, ctl] ([yshift=1.5mm]b.west) -| node[lab, pos=0.75, right] {$g_u^t$} ([xshift=2mm]u.south);
+  \draw[->, ctl] ([xshift=2mm]v.south) |- node[lab, pos=0.25, right] {$q_v^t$} ([yshift=-1.5mm]b.east);
+  \draw[->, ctl] ([yshift=1.5mm]b.east) -| node[lab, pos=0.75, left] {$g_v^t$} ([xshift=-2mm]v.south);
+  \draw[->] (u.north) -- node[lab, left] {$o_u$} ++(0,0.9);
+  \draw[->] (v.north) -- node[lab, right] {$o_v$} ++(0,0.9);
+  \node[font=\small] at (3.5,-3.9) {(a) Processes and channels for one edge $\{u,v\}$ in round $t$};
+  % (b) phases of a round
+  \begin{scope}[yshift=-5.6cm, font=\scriptsize]
+    \node[anchor=east] at (-0.2,0) {vertex $v$};
+    \node[anchor=east] at (-0.2,-1.0) {controller};
+    \node[draw, minimum height=6mm, minimum width=19mm] (s) at (1.1,0) {send $c_{v,u}^t$};
+    \node[draw, minimum height=6mm, minimum width=19mm] (r) at (3.3,0) {receive $d_{u,v}^t$};
+    \node[draw, minimum height=6mm, minimum width=13mm] (a) at (5.2,0) {ack $q_v^t$};
+    \node[draw, minimum height=6mm, minimum width=15mm] (w) at (7.0,0) {wait $g_v^t$};
+    \node[draw, minimum height=6mm, minimum width=42mm] (c) at (3.75,-1.0) {collect $q_{v_1}^t,\ldots,q_{v_n}^t$};
+    \node[draw, minimum height=6mm, minimum width=22mm] (l) at (7.35,-1.0) {release all $g_w^t$};
+    \draw[->] (s) -- (r); \draw[->] (r) -- (a); \draw[->] (a) -- (w);
+    \draw[->] (c) -- (l);
+    \draw[->, ctl] (a.south) -- ++(0,-0.4);
+    \draw[->, ctl] ([xshift=-3mm]l.north) -- ++(0,0.4);
+    \draw[->] (w.east) -- ++(0.6,0) node[anchor=west] {round $t{+}1$};
+    \draw[->] (l.east) -- ++(0.25,0) node[anchor=west] {$\mathrm{Barrier}_{t+1}$};
+  \end{scope}
+  \node[font=\small] at (3.5,-7.6) {(b) Phases of round $t<L$};
+\end{tikzpicture}
+\caption{Overview of the encoding. (a) Solid arrows are message channels, from
+sender to receiver: vertex $u$ sends on $c_{u,v}^t$ to the relay $R_{u,v}^t$,
+which forwards on $d_{u,v}^t$ to $v$. Dashed arrows are control channels:
+acknowledgements $q$ to the controller and releases $g$ from it. The channels
+$o_u$, $o_v$ are the free outputs, used after round $L$. (b) A vertex sends to
+all neighbours, receives from all neighbours, acknowledges, and waits; the
+controller collects all acknowledgements and only then releases the vertices.
+In round $L$ the vertex emits on $o_v$ after acknowledging, and there is no
+release.}
+\label{fig:overview}
+\end{figure}
+
 \subsection{Relay processes}
 
 For each directed edge $(u,v)$ and round $t$, define a relay:
@@ -679,9 +794,9 @@ It does not compute or modify the message.
 
 \subsection{Vertex processes}
 
-Let $u_1<\cdots<u_k$ be the neighbours of $v$ in ascending order of vertex
-identifiers. The aggregation function is defined on a multiset, so its result
-does not depend on this enumeration.
+Let $u_1,\ldots,u_k$ be a fixed enumeration, without repetitions, of the
+neighbours of $v$. The aggregation function is defined on a multiset, so its
+result does not depend on this enumeration.
 
 The schemas below are defined by recursion on finite lists of vertices;
 $\varepsilon$ denotes the empty list and $u\cdot w$ the list with head $u$ and
@@ -836,17 +951,15 @@ An instance $(G,M,L)$ is \emph{well-formed} if
 \begin{itemize}
   \item $V=\{0,\ldots,n-1\}$ with $n\ge 1$, and $L\ge 1$;
   \item for every $v$, the list $N_G(v)$ has no repetitions, its elements lie
-  in $V$, and $u\in N_G(v)\iff v\in N_G(u)$; and
-  \item the translation enumerates each $N_G(v)$, and $V$ itself, in ascending
-  order.
+  in $V$, and $u\in N_G(v)\iff v\in N_G(u)$.
 \end{itemize}
 \end{definition}
 
-The ascending enumeration is a representation choice. By the multiset
-requirement on $\operatorname{AGG}$, the semantics does not depend on it, so
-every instance has a well-formed presentation. The ascending order is used only
-in the deadlock-freedom argument below, where it makes the program order of each
-process consistent with a global order on communications.
+Thus an instance is well-formed exactly when $G$ is a finite simple undirected
+graph with at least one vertex, presented with vertices numbered
+$0,\ldots,n-1$, and $L\ge1$. The enumeration $u_1,\ldots,u_k$ of each
+neighbourhood used by the translation is arbitrary; no ordering of the
+neighbour lists is assumed. Isolated vertices are allowed.
 
 \subsection{Configurations and steps}
 
@@ -921,12 +1034,10 @@ $H_L(v)$ on $o_v$.
 
 The relation is deliberately defined at round boundaries. It does not assert
 a one-to-one correspondence between every intermediate process transition
-and an MPNN transition. The mechanised correctness statement
-(Theorem~\ref{thm:main}) is the case $t=L$. For $t<L$ the mechanised statement
-(Theorem~\ref{thm:boundary}) is a semantic version of the relation: it
-characterises the boundary by the set of pending communications and by the
-values the components can still emit, not by syntactic identity of the vertex
-processes with $g_v^t(x).V_v^{t+1}(H_t(v))$.
+and an MPNN transition. The case $t=L$ is Theorem~\ref{thm:main}, and the
+cases $t<L$ are Theorem~\ref{thm:boundary}, which establishes both the
+syntactic identity of the vertex processes with $g_v^t(x).V_v^{t+1}(H_t(v))$
+and an exact description of the pending communications.
 
 \subsection{Protocol lemmas}
 
@@ -1010,8 +1121,9 @@ a value unchanged, and the controller sends and receives only $*$.
 
 \begin{lemma}[Rank order; barrier correspondence]\label{lem:rank}
 There is a function $\operatorname{rk}$ from internal channels to $\mathbb N$,
-ordering channels by round, then by kind ($c<d<q<g$), then by vertex
-identifier, such that in every process of every reachable configuration the
+ordering channels by round, then by kind ($c<d<q<g$), then by a tie-break
+(for $c_{v,u}^t$ and $d_{u,v}^t$ the position of $u$ in the enumeration of
+$N_G(v)$; for $q_v^t$ and $g_v^t$ the vertex $v$), such that in every process of every reachable configuration the
 internal prefixes occur in strictly increasing rank order, and the same holds
 for the controller process.
 \end{lemma}
@@ -1019,8 +1131,9 @@ for the controller process.
 \begin{proof}
 For a vertex, the sends $c_{v,u}^t$ precede the receives $d_{u,v}^t$, then the
 acknowledgement $q_v^t$, the release $g_v^t$, and the next round; within the
-sends and within the receives, the ascending neighbour order gives strict
-increase. The controller inputs $q_{v_1}^t,\ldots,q_{v_n}^t$ in ascending
+sends and within the receives, the positions in the enumeration of $N_G(v)$
+increase strictly because the enumeration has no repetitions; positions are
+below $n$ because a repetition-free list of vertices has length at most $n$. The controller inputs $q_{v_1}^t,\ldots,q_{v_n}^t$ in ascending
 order, then outputs $g_v^t$ for all $v$, then continues with round $t+1$. Relays
 have $c_{u,v}^t$ before $d_{u,v}^t$. Sub-terms of ordered terms are ordered.
 In particular each release $g_v^t$ is preceded, in the controller, by all
@@ -1087,6 +1200,49 @@ For every schedule, the terminal configuration $P$ satisfies $C_L\R P$ in the
 sense of Definition~\ref{def:rb}.
 \end{corollary}
 
+The remaining results describe the communications that occur in an execution.
+The \emph{trace} of a finite execution is the sequence of pairs $(a,v)$ of the
+channel and value of its successive rendezvous.
+
+\begin{theorem}[Delivery, phases, and barrier]\label{thm:trace}
+Let $(G,M,L)$ be well-formed and let $\sigma$ be the trace of an execution from
+$\llbracket G,M,L\rrbracket$ to a terminal configuration.
+\begin{enumerate}
+  \item \emph{Exactly-once delivery.} The channels of $\sigma$ are exactly the
+  internal channels of the network, each occurring exactly once. In particular
+  every message channel $c_{u,v}^t$ and $d_{u,v}^t$, $(u,v)\in\overrightarrow E$,
+  $1\le t\le L$, carries exactly one communication.
+  \item \emph{Values.} Every pair $(a,v)$ of $\sigma$ carries the value
+  prescribed by the MPNN: the communications on $c_{u,v}^t$ and $d_{u,v}^t$
+  carry $m_{u,v}^{(t)}=\mu_t(h_u^{(t-1)},\lambda_E(\{u,v\}))$.
+  \item \emph{Program order; phase completion.} The communications of each
+  vertex process occur in $\sigma$ in the order of its program text. In
+  particular, for every $v$, every $u\in N_G(v)$ and every round $t$, the send
+  on $c_{v,u}^t$ and the receive on $d_{u,v}^t$ both precede the
+  acknowledgement on $q_v^t$.
+  \item \emph{Barrier correctness; round isolation.} For $1\le t<L$, every
+  communication of a round $\le t$ other than the releases $g_w^t$ precedes
+  every release $g_w^t$ and every communication of a round $>t$. In particular
+  no vertex is released from round $t$ before all vertices have acknowledged
+  it, and no round-$(t+1)$ message is sent before round $t$ is complete.
+  \item \emph{Communication count.} The length of $\sigma$ is
+  $2L\,|\overrightarrow E|+Ln+(L-1)n$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof idea]
+Part (1) combines the preservation lemma with deadlock-freedom: the channels of
+the trace are a permutation of the input channels of the network. Part (2) is
+value soundness, and part (5) is a count of the internal channels. Parts (3)
+and (4) use a thread invariant: every residual of a vertex process keeps a
+suffix of the prefix sequence of the original process, so a pending channel
+that precedes the one being communicated would sit in front of it in the same
+component. The full proof is in Appendix~\ref{app:proofs}.
+\emph{Mechanised:} \lean{trace\_perm}, \lean{trace\_values},
+\lean{thread\_order}, \lean{send\_before\_ack}, \lean{recv\_before\_ack},
+\lean{round\_order}, \lean{trace\_length}.
+\end{proof}
+
 \begin{theorem}[Intermediate round boundaries]\label{thm:boundary}
 Let $(G,M,L)$ be well-formed, $N=\llbracket G,M,L\rrbracket$, and $1\le t<L$.
 Every execution from $N$ to a terminal configuration passes through a
@@ -1101,54 +1257,24 @@ configuration $P_t$ such that:
   Lemma~\ref{lem:sound}: every output it can still perform carries the value
   prescribed by the MPNN. In particular the round-$(t+1)$ messages that vertex
   $v$ sends after its release are $\mu_{t+1}(h_v^{(t)},\lambda_E(v,u))$.
+  \item \emph{Vertex processes.} For every $v\in V$, the component
+  $g_v^t(x).V_v^{t+1}(h_v^{(t)})$ occurs in $P_t$.
 \end{enumerate}
 $P_t$ is the configuration reached by the rendezvous on the last
-acknowledgement $q_{v_n}^t$ of round $t$.
+acknowledgement $q_{v_n}^t$ of round $t$. Consequently $C_t\R P_t$ in the sense
+of Definition~\ref{def:rb}.
 \end{theorem}
 
-\begin{proof}
-By Theorem~\ref{thm:main}(2) the acknowledgement $q_{v_n}^t$ is consumed at
-some step of the execution; let $P$ be the configuration before that step and
-$P_t$ the one after it. Part (2) is Lemma~\ref{lem:sound}. For part (1) we use a
-thread invariant, preserved by every step: each component of a reachable
-configuration is a residual of the controller, a pending release, a relay or
-its pending output, or a residual of a vertex process whose sequence of
-internal prefixes is a suffix of the sequence of the initial process $V_v^1$.
-
-\emph{Downward closure.} In $P$ the controller residual is waiting for
-$q_{v_n}^t$; it is the only controller residual, since two would share a later
-input channel, contradicting Lemma~\ref{lem:preserved}. Hence all
-$q_{v}^t$ with $v\ne v_n$ are consumed, and $q_{v_n}^t$ is the head of the
-residual of $v_n$. By the suffix property and Lemma~\ref{lem:rank}, no vertex
-residual contains a prefix that precedes its own $q_v^t$. Every channel of a
-round $\le t$ other than a release $g^t$ has such a prefix in exactly one
-vertex thread, so none is pending.
-
-\emph{Upward closure.} The controller residual in $P$ contains the outputs
-$g_v^t$ and all later acknowledgement inputs, so these are pending. The partner
-of $g_v^t$ lies in the residual of vertex $v$, which by the suffix property
-contains every later prefix of $V_v^1$; this covers all $c$ and $d$ channels of
-later rounds.
-
-The step from $P$ to $P_t$ removes exactly $q_{v_n}^t$
-(Lemma~\ref{lem:preserved}).
-\emph{Mechanised:} \lean{shape\_step}, \lean{AtAck.lower},
-\lean{AtAck.upper}, \lean{AtAck.pending}, \lean{network\_boundary}.
-\end{proof}
-
-\begin{corollary}[Observable output]\label{cor:obs}
-For every well-formed instance, $\llbracket G,M,L\rrbracket$ yields
-\[
-\{(o_v,h_v^{(L)})\mid v\in V\}
-\]
-in the sense of Definition~\ref{def:obs}.
-\end{corollary}
-
-\begin{proof}
-By Proposition~\ref{prop:steps}, maximal sequences of internal steps correspond
-to maximal executions, stable processes to terminal configurations, and the
-observation of a terminal configuration is the set of its pending outputs on
-the $o_v$. The claim is then Theorem~\ref{thm:main}.
+\begin{proof}[Proof idea]
+Consider the rendezvous on the last acknowledgement of round $t$. Immediately
+before it, the thread invariant and the rank order give downward closure (no
+vertex still holds a prefix that precedes its own round-$t$ acknowledgement)
+and upward closure (everything after the release $g_v^t$ in the thread of $v$
+is still pending). An explicit table of all residuals of a vertex process,
+preserved by every step, then identifies the process of each vertex. The full
+proof is in Appendix~\ref{app:proofs}.
+\emph{Mechanised:} \lean{network\_boundary},
+\lean{network\_boundary\_syntactic}.
 \end{proof}
 
 \begin{remark}[Scope of the mechanisation]
@@ -1164,35 +1290,16 @@ informal text in the following ways.
   from Theorem~\ref{thm:main} to Corollary~\ref{cor:obs} rests on it.
   \item All data domains are instantiated with $\mathbb N$ and the local
   functions are arbitrary functions on $\mathbb N$ (the proofs do not inspect
-  data), with aggregation applied to the received list in ascending neighbour
-  order. For a multiset-defined $\operatorname{AGG}$ this is the same function
+  data), with aggregation applied to the received list in the order of the
+  neighbour enumeration. For a multiset-defined $\operatorname{AGG}$ this is the same function
   composed with the list-to-multiset map.
   \item The statements of Theorem~\ref{thm:main} are for well-formed instances
   (Definition~\ref{def:wf}).
-  \item Intermediate round boundaries are mechanised in the semantic form of
-  Theorem~\ref{thm:boundary}; the syntactic form of Definition~\ref{def:rb}
-  for $t<L$ (identity of each vertex process with
-  $g_v^t(x).V_v^{t+1}(H_t(v))$) is not.
-  \item The general communication count and the results of Sections~\ref{sec:locality} and~\ref{sec:discussion} (locality, 1-WL,
-  effective computability, calculus comparisons) are not mechanised. The
-  communication count is checked by computation for the worked example of
-  Appendix~\ref{app:example}.
+  \item The results of Sections~\ref{sec:locality} and~\ref{sec:discussion}
+  (locality, 1-WL, effective computability, calculus comparisons) are not
+  mechanised.
 \end{itemize}
 \end{remark}
-
-\subsection{Communication count}
-
-Let $n=|V|$ and $m=|E|$. For each round, there are $2m$ directed edges.
-Each directed-edge message uses two rendezvous: sender-to-relay and
-relay-to-receiver. Thus there are $4mL$ message rendezvous over all rounds.
-There are $nL$ acknowledgement rendezvous and $n(L-1)$ release rendezvous.
-For $L\geq 1$, the total number of rendezvous is therefore
-\[
-4mL+nL+n(L-1)=4mL+2nL-n.
-\]
-This count measures internal synchronisation events, not elapsed time or the
-cost of local data computations. The $n$ final outputs on the free channels
-$o_v$ are visible actions to the environment and are not included.
 
 \section{Locality, Expressivity, and Computability}
 \label{sec:locality}
@@ -1240,12 +1347,28 @@ vertices.
 
 \subsection{Relation to 1-WL}
 
-For standard MPNNs with permutation-invariant neighbourhood aggregation and
-the usual shared update structure, the distinguishing power is bounded by
-that of the corresponding 1-dimensional Weisfeiler--Leman (1-WL)
-procedure~\cite{weisfeiler1968},
-under the standard assumptions on initial labels and update
-functions~\cite{xu2019,morris2019}.
+The 1-dimensional Weisfeiler--Leman procedure (1-WL, colour
+refinement)~\cite{weisfeiler1968} starts from the colouring of the vertices by
+their attributes and repeatedly recolours each vertex by its current colour
+together with the multiset of the colours of its neighbours. Two graphs are
+\emph{distinguished} after $t$ iterations if the multisets of their vertex
+colours differ.
+
+\begin{theorem}[Xu et al.~\cite{xu2019}; Morris et al.~\cite{morris2019}]
+\label{thm:wl}
+Let $G_1$ and $G_2$ be vertex-attributed graphs with constant edge attributes,
+and let $M$ be an MPNN of depth $L$ with permutation-invariant aggregation,
+applied with the same functions at every vertex. If 1-WL does not distinguish
+$G_1$ and $G_2$ after $L$ iterations, then the multisets of final vertex states
+$\multiset{h_v^{(L)}\mid v\in V(G_1)}$ and
+$\multiset{h_v^{(L)}\mid v\in V(G_2)}$ are equal. Conversely, if the
+aggregation and update functions are injective, the MPNN distinguishes after
+$L$ rounds exactly the pairs that 1-WL distinguishes after $L$ iterations.
+\end{theorem}
+
+The theorem is stated in the cited works for graphs without edge attributes;
+with edge attributes the same argument applies to the refinement that also
+records the attribute of the connecting edge. We do not reprove it.
 
 This result must be distinguished from the radius-$L$ locality statement.
 Locality says which part of the graph can influence a vertex after $L$
@@ -1265,8 +1388,10 @@ therefore also a distinction made by the MPNN. The process encoding does not
 add a new source of graph information.
 \end{proof}
 
-This proposition transfers an existing MPNN expressivity limitation to the
-encoding; it is not a new proof of the 1-WL upper bound.
+Together with Theorem~\ref{thm:wl}, the proposition transfers an existing
+MPNN expressivity limitation to the encoding: by Corollary~\ref{cor:obs} the
+network outputs exactly the states $h_v^{(L)}$. It is not a new proof of the
+1-WL upper bound.
 
 \subsection{Effective computability}
 
@@ -1363,23 +1488,11 @@ computational power or decidability of unrestricted CCS, the $\pi$-calculus,
 or process calculi with replication. Such claims depend on the exact calculus
 fragment and semantics.
 
-\subsection{Relation to the lambda calculus}
-
-At the level of state transformations, an $L$-round MPNN can be viewed as a
-composition
-\[
-F_M=F_L\circ F_{L-1}\circ\cdots\circ F_1,
-\]
-where each $F_t$ maps the graph-wide state assignment at round $t-1$ to the
-assignment at round $t$. This is a functional view of the computation.
-The process-algebraic view instead exposes the communication and
-synchronisation structure used to realise each transformation.
-
-The two perspectives are complementary. A functional representation alone
-does not specify the communication protocol, while the process representation
-does not replace the need to define the data functions. Merely representing
-the number of rounds as a Church numeral would not, by itself, encode the
-graph computation or its message-passing semantics.
+\paragraph{Functional view.}
+At the level of state transformations an $L$-round MPNN is the composition
+$F_L\circ\cdots\circ F_1$ of its round functions. This functional view fixes the
+result but not the communication protocol; the process view studied here
+supplies the latter and leaves the data functions abstract.
 
 \subsection{Limitations}
 
@@ -1393,12 +1506,10 @@ The current approach has several limitations:
   numerical semantics are not formalised here.
   \item The process network is generated for a particular finite input graph
   and depth.
-  \item The correspondence is formulated at round boundaries, and for
-  intermediate boundaries only in the semantic form of
-  Theorem~\ref{thm:boundary}. No full-abstraction result or bisimulation-preservation theorem is claimed.
+  \item The correspondence is formulated at round boundaries. No full-abstraction result or bisimulation-preservation theorem is claimed.
   \item The mechanised correctness, termination, and deadlock-freedom results
-  are for well-formed instances: finite, simple, symmetric graphs with at least
-  one vertex, at least one round, and a fixed ascending neighbour enumeration.
+  are for well-formed instances: finite simple undirected graphs with at least
+  one vertex, and at least one round.
   \item The mechanised semantics covers only the VP-CCS fragment used by the
   translation (prefix, parallel composition, global restriction); the full
   labelled transition system of Definition~\ref{def:lts} and its relation to
@@ -1439,9 +1550,7 @@ of Section~\ref{sec:locality} are not mechanised.
 
 Several steps remain. First, the mechanisation should be extended from the
 fragment used by the translation to the full labelled transition system of
-Section~\ref{sec:lts}, including Proposition~\ref{prop:steps}. Second, the
-intermediate round-boundary result should be strengthened from its semantic
-form to syntactic identity of the vertex processes, and the extension to
+Section~\ref{sec:lts}, including Proposition~\ref{prop:steps}. Second, the extension to
 receiver-dependent messages and to asynchronous or lossy communication should
 be formalised. Third, the Lean development should be generalised from
 $\mathbb N$-valued data to arbitrary data types. Finally, a uniform effective
@@ -1458,6 +1567,132 @@ that such reasoning can be carried out in a proof assistant.
 \bibliography{references}
 
 \appendix
+\section{Proofs of the Protocol Theorems}
+\label{app:proofs}
+
+This appendix contains the detailed arguments for
+Theorems~\ref{thm:boundary} and~\ref{thm:trace} and the derivation of the
+communication count. The proof of Theorem~\ref{thm:boundary} uses only
+Theorem~\ref{thm:main} and the protocol lemmas; the proof of
+Theorem~\ref{thm:trace} refers to it.
+
+\begin{proof}[Proof of Theorem~\ref{thm:boundary}]
+By Theorem~\ref{thm:main}(2) the acknowledgement $q_{v_n}^t$ is consumed at
+some step of the execution; let $P$ be the configuration before that step and
+$P_t$ the one after it. Part (2) is Lemma~\ref{lem:sound}. For part (1) we use a
+thread invariant, preserved by every step: each component of a reachable
+configuration is a residual of the controller, a pending release, a relay or
+its pending output, or a residual of a vertex process whose sequence of
+internal prefixes is a suffix of the sequence of the initial process $V_v^1$.
+
+\emph{Downward closure.} In $P$ the controller residual is waiting for
+$q_{v_n}^t$; it is the only controller residual, since two would share a later
+input channel, contradicting Lemma~\ref{lem:preserved}. Hence all
+$q_{v}^t$ with $v\ne v_n$ are consumed, and $q_{v_n}^t$ is the head of the
+residual of $v_n$. By the suffix property and Lemma~\ref{lem:rank}, no vertex
+residual contains a prefix that precedes its own $q_v^t$. Every channel of a
+round $\le t$ other than a release $g^t$ has such a prefix in exactly one
+vertex thread, so none is pending.
+
+\emph{Upward closure.} The controller residual in $P$ contains the outputs
+$g_v^t$ and all later acknowledgement inputs, so these are pending. The partner
+of $g_v^t$ lies in the residual of vertex $v$, which by the suffix property
+contains every later prefix of $V_v^1$; this covers all $c$ and $d$ channels of
+later rounds.
+
+The step from $P$ to $P_t$ removes exactly $q_{v_n}^t$
+(Lemma~\ref{lem:preserved}).
+
+For part (3) we strengthen the thread invariant to an explicit table: every
+residual of the process of vertex $v$ in a reachable configuration is one of
+\begin{itemize}
+  \item a suffix of the send phase of some round $s$ followed by the rest of
+  $V_v^s(h_v^{(s-1)})$;
+  \item a suffix of the receive phase of round $s$ in which the values already
+  received are $m_{u,v}^{(s)}$ for the neighbours $u$ already served;
+  \item the acknowledgement $\overline{q_v^s}\langle *\rangle$ followed by
+  $g_v^s(x).V_v^{s+1}(h_v^{(s)})$, or, for $s=L$, by
+  $\overline{o_v}\langle h_v^{(L)}\rangle.\Nil$;
+  \item $g_v^s(x).V_v^{s+1}(h_v^{(s)})$; or
+  \item $\overline{o_v}\langle h_v^{(L)}\rangle.\Nil$.
+\end{itemize}
+The table holds initially and is preserved by every step; the only case that
+uses the values is a receive, where Lemma~\ref{lem:sound} gives the received
+value. In $P_t$ the release $g_v^t$ is pending by part (1), so it occurs in a
+residual of $v$. The head of that residual is pending, so by part (1) it is a
+release of round $t$ or a channel of a later round, and by
+Lemma~\ref{lem:rank} it does not come after $g_v^t$. The only entry of the
+table compatible with both is $g_v^t(x).V_v^{t+1}(h_v^{(t)})$.
+
+\emph{Mechanised:} \lean{shape\_step}, \lean{AtAck.lower},
+\lean{AtAck.upper}, \lean{AtAck.pending}, \lean{network\_boundary},
+\lean{vok\_step}, \lean{network\_boundary\_syntactic}.
+\end{proof}
+
+\begin{corollary}[Observable output]\label{cor:obs}
+For every well-formed instance, $\llbracket G,M,L\rrbracket$ yields
+\[
+\{(o_v,h_v^{(L)})\mid v\in V\}
+\]
+in the sense of Definition~\ref{def:obs}.
+\end{corollary}
+
+\begin{proof}
+By Proposition~\ref{prop:steps}, maximal sequences of internal steps correspond
+to maximal executions, stable processes to terminal configurations, and the
+observation of a terminal configuration is the set of its pending outputs on
+the $o_v$. The claim is then Theorem~\ref{thm:main}.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:trace}]
+(1) By Lemma~\ref{lem:preserved}, the multiset of pending input channels
+before an execution is the disjoint union of the channels of its trace and the
+pending input channels after it. By Theorem~\ref{thm:main}(2) no input is
+pending in a terminal configuration, so the channels of $\sigma$ are a
+permutation of the input channels of the network, which by
+Lemma~\ref{lem:use} are its internal channels without repetition. (2) is
+Lemma~\ref{lem:sound} applied to the output prefix of each rendezvous. (5)
+follows from (1) by counting the internal channels: two per directed edge and
+round, one acknowledgement per vertex and round, one release per vertex and
+non-final round.
+
+(3) Let $y$ precede $z$ in the program text of vertex $w$, and consider the
+step at which $z$ is communicated. If $y$ were still pending, it would lie in a
+residual of $w$ (by the thread invariant in the proof of
+Theorem~\ref{thm:boundary}), whose prefix sequence is a suffix of that of
+$V_w^1$ and therefore also contains $z$. Since $z$ has only one pending
+occurrence of each polarity (Lemma~\ref{lem:preserved}), this residual is the
+component performing the step, whose head is $z$; but $y$ has smaller rank
+than the head, contradicting Lemma~\ref{lem:rank}. Hence $y$ was communicated
+earlier.
+
+(4) Consider the step on the last acknowledgement $q_{v_n}^t$. By the proof of
+Theorem~\ref{thm:boundary}, immediately before it the pending internal channels
+are $q_{v_n}^t$, the releases $g_w^t$, and the channels of later rounds. By (1)
+every other channel of a round $\le t$ has therefore been communicated
+already, and the releases and later channels are communicated afterwards.
+
+\emph{Mechanised:} \lean{trace\_perm}, \lean{trace\_nodup},
+\lean{trace\_values}, \lean{thread\_order}, \lean{send\_before\_ack},
+\lean{recv\_before\_ack}, \lean{round\_order}, \lean{trace\_length}.
+\end{proof}
+
+\subsection*{Communication count}
+
+Let $n=|V|$ and $m=|E|$. For each round, there are $2m$ directed edges.
+Each directed-edge message uses two rendezvous: sender-to-relay and
+relay-to-receiver. Thus there are $4mL$ message rendezvous over all rounds.
+There are $nL$ acknowledgement rendezvous and $n(L-1)$ release rendezvous.
+For $L\geq 1$, the total number of rendezvous is therefore
+\[
+4mL+nL+n(L-1)=4mL+2nL-n.
+\]
+Every execution to a terminal configuration performs exactly this number of
+rendezvous (Theorem~\ref{thm:trace}(5), with $|\overrightarrow E|=2m$).
+This count measures internal synchronisation events, not elapsed time or the
+cost of local data computations. The $n$ final outputs on the free channels
+$o_v$ are visible actions to the environment and are not included.
+
 \section{Status of Proof Obligations}
 \label{app:status}
 
@@ -1471,15 +1706,18 @@ The obligations of the first draft of this paper are resolved as follows.
   Proposition~\ref{prop:steps} are not.
   \item \textbf{Well-formed translation:} \emph{done}. Channel names are unique
   and each channel has one sender and one receiver (Lemma~\ref{lem:use}).
-  \item \textbf{Message completeness:} \emph{done} (Lemma~\ref{lem:use}).
+  \item \textbf{Message completeness and exactly-once delivery:} \emph{done}
+  (Lemma~\ref{lem:use}, Theorem~\ref{thm:trace}(1,2)).
   \item \textbf{Interleaving safety:} \emph{done} (Lemma~\ref{lem:preserved}).
-  \item \textbf{Barrier correctness:} \emph{done} as a consequence of the rank
-  order (Lemma~\ref{lem:rank}); there is no separate mechanised statement.
-  \item \textbf{Progress and deadlock-freedom:} \emph{done}, for well-formed
-  instances including isolated vertices (Theorem~\ref{thm:main}).
+  \item \textbf{Send-phase and receive-phase completion:} \emph{done}
+  (Theorem~\ref{thm:trace}(3)).
+  \item \textbf{Barrier correctness:} \emph{done} (Theorem~\ref{thm:trace}(4)).
+  \item \textbf{Progress and deadlock-freedom:} \emph{done}, for every finite
+  simple graph with at least one vertex, including isolated vertices and
+  arbitrary neighbour enumerations (Theorem~\ref{thm:main}).
   \item \textbf{State correspondence:} \emph{done} end to end
-  (Lemma~\ref{lem:sound}, Theorem~\ref{thm:main}), and at intermediate round
-  boundaries in semantic form (Theorem~\ref{thm:boundary}).
+  (Lemma~\ref{lem:sound}, Theorem~\ref{thm:main}), and at every intermediate
+  round boundary in syntactic form (Theorem~\ref{thm:boundary}).
   \item \textbf{Uniformity and computability:} \emph{open}; no uniform effective
   construction or complexity bound is given.
 \end{enumerate}
@@ -1507,7 +1745,9 @@ File & Content \\
 \texttt{Rank} & ranks and program order (Lemma~\ref{lem:rank}) \\
 \texttt{Progress} & progress invariant, deadlock-freedom (Theorem~\ref{thm:main}(2)) \\
 \texttt{Value} & value soundness and correctness (Lemma~\ref{lem:sound}, Theorem~\ref{thm:main}(3)) \\
-\texttt{Boundary} & thread invariant, intermediate round boundaries (Theorem~\ref{thm:boundary}) \\
+\texttt{Boundary} & thread invariant, pending channels at round boundaries (Theorem~\ref{thm:boundary}(1,2)) \\
+\texttt{Trace} & traces: delivery, order, barrier, count (Theorem~\ref{thm:trace}) \\
+\texttt{Forms} & table of vertex residuals, syntactic boundary (Theorem~\ref{thm:boundary}(3)) \\
 \texttt{Example} & the three-vertex example of Appendix~\ref{app:example} \\
 \bottomrule
 \end{tabular}
