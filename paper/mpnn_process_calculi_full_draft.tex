@@ -164,9 +164,10 @@ protocol, and use the 1-WL bound only by transfer
 
 \paragraph{The closest formal models.}
 \emph{(a) Distributed-computing models.}
-Loukas~\cite{loukas2020} relates MPNNs to the LOCAL
-model~\cite{linial1992,peleg2000}, and Sato et al.~\cite{sato2019} relate
-classes of graph neural networks to classes of distributed local algorithms.
+Loukas~\cite{loukas2020} shows that MPNNs with sufficiently powerful layers
+and node identifiers are equivalent to the LOCAL
+model~\cite{linial1992,peleg2000}, and Sato et al.~\cite{sato2019} match
+classes of graph neural networks with classes of distributed local algorithms.
 In these models a synchronous round is a primitive step. They are models of
 what is computed in $L$ rounds, and the source of the locality statement of
 Section~\ref{sec:locality}.
@@ -202,9 +203,11 @@ does so.
 
 \emph{(c) Asynchronous graph neural networks.}
 Faber and Wattenhofer~\cite{faber2024} propose networks in which vertices
-react to individual messages asynchronously, a different model with different
-expressive power. Dudzik et al.~\cite{dudzik2024} give algebraic conditions on
-the message and update functions under which the result is invariant under
+react to individual messages asynchronously. The model is at least as
+expressive as synchronous MPNNs and goes beyond 1-WL; its output depends on
+the order in which messages are processed, which the model fixes. Dudzik et
+al.~\cite{dudzik2024} give algebraic conditions on the aggregation, update,
+and message functions under which a synchronous network is invariant under
 asynchronous execution. Both change or constrain the functions computed; we
 keep an arbitrary synchronous MPNN and obtain schedule-independence from the
 protocol.
@@ -267,8 +270,8 @@ Work & Round or layer & Individual messages & Schedules & Machine-checked \\
 LOCAL-model analyses~\cite{loukas2020,sato2019} & primitive step & no & one (synchronous) & no \\
 $\mu\mathcal G$~\cite{belenchia2023,belenchia2026} & one transition & no & one per layer & no \\
 MPLang~\cite{geerts2022} & one operation & no & none (denotational) & no \\
-Asynchronous GNNs~\cite{faber2024} & abandoned & yes & part of the model & no \\
-Asynchrony invariance~\cite{dudzik2024} & relaxed & yes & invariant under algebraic conditions & no \\
+Asynchronous GNNs~\cite{faber2024} & abandoned & yes & fixed by the model; the output depends on it & no \\
+Asynchrony invariance~\cite{dudzik2024} & relaxed & no scheduler & invariant under algebraic conditions & no \\
 This paper & implemented by a barrier & yes & all, for arbitrary local functions & yes \\
 \bottomrule
 \end{tabular}
@@ -1628,7 +1631,7 @@ The development is publicly available at
 \url{https://github.com/schlpbch/mpnn-computability}
 \end{center}
 in the directory \texttt{lean/}; the version described in this paper is the
-one tagged \texttt{paper-v1}. It is checked by running \texttt{lake build} in that
+one tagged \texttt{paper-v2}. It is checked by running \texttt{lake build} in that
 directory, with Lean 4.37.1 (fixed by the file \texttt{lean-toolchain}) and no
 external libraries. It
 contains no \texttt{sorry}, and the theorems below depend only on the standard

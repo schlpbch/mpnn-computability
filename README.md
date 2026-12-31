@@ -61,7 +61,7 @@ with a three-vertex example.
 ## The Lean development
 
 The development uses Lean 4.37.1 (pinned in `lean/lean-toolchain`) and no
-external libraries. The version described in the paper is the tag `paper-v1`. It contains no `sorry`. The theorems hold for arbitrary types of
+external libraries. The version described in the paper is the tag `paper-v2`. It contains no `sorry`. The theorems hold for arbitrary types of
 attributes, hidden states, messages and aggregates, and arbitrary local
 functions.
 

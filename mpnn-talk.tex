@@ -90,7 +90,7 @@
         \item[Total recursive] \muted{Always halts, unbounded loops allowed\pcite{15}}
         \item[Primitive recursive] \muted{Unbounded loop nesting\pcite{15}}
         \item[$L$-local] \muted{Fixed number of composition rounds\pcite{3--6}}
-        \item[\teal{MPNN-$L$-computable}] \muted{This paper's architecture\pcite{1,2}}
+        \item[\teal{MPNN-$L$-computable}] \muted{The fixed-depth architecture\pcite{2}}
       \end{description}
     \end{column}
   \end{columns}
@@ -139,7 +139,7 @@
       \textbf{Bounded-quantifier-rank, $L$-local}
       \begin{itemize}
         \item Functions determined entirely by an $L$-hop neighborhood\pcite{6}
-        \item Matches $L$ rounds of 1-WL / 1-iWL / (1,1)-WL colour refinement\pcite{3--5}
+        \item Distinguishing power bounded by $L$ rounds of 1-WL colour refinement\pcite{3--5}
         \item $L$ is fixed in advance --- independent of graph size
       \end{itemize}
     \end{column}
@@ -162,9 +162,9 @@
       \textbf{Expressivity ceiling}
       \begin{itemize}
         \small
-        \item No fixed-depth standard MPNN can express exact SSSP or MST cost\pcite{1,7}
+        \item Without node individualisation, no standard MPNN of any depth approximates SSSP or MST cost\pcite{1}
         \item Distinguishing power bounded by 1-WL after $L$ rounds\pcite{4,5}
-        \item More expressive variants (1-iWL, (1,1)-WL) push the ceiling but stay bounded\pcite{1}
+        \item Individualised variants lift this: 1-iWL suffices for SSSP, (1,1)-WL for MST cost\pcite{1}
       \end{itemize}
     \end{column}
     \begin{column}{0.48\textwidth}
@@ -451,7 +451,7 @@
     \end{column}
   \end{columns}
   \vspace{0.25cm}
-  {\footnotesize\muted{Expression syntax, \textbf{let}, process definitions, and structural congruence are evaluated by Lean functions, not embedded. Source: \texttt{github.com/schlpbch/mpnn-computability}, tag \texttt{paper-v1}.}}
+  {\footnotesize\muted{Expression syntax, \textbf{let}, process definitions, and structural congruence are evaluated by Lean functions, not embedded. Source: \texttt{github.com/schlpbch/mpnn-computability}, tag \texttt{paper-v2}.}}
 \end{frame}
 
 
@@ -474,20 +474,20 @@
 %% ---------------------------------------------------------------
 \begin{frame}{Whose Result Is Which}
   \begin{itemize}
-    \item[{\color{ascTeal600}\checkmark}] \textbf{Slides 2--6 are reading notes.}
-      The recursive-function hierarchy placement, the WL correspondence, and
-      the algorithm examples (SSSP, MST, Bellman--Ford, knapsack, PageRank)
-      follow the stated framework and results of Wittig et al.\pcite{1},
-      drawing on the standard GNN-expressivity literature\pcite{2--9} and the
-      classical computability hierarchy\pcite{15}.
+    \item[{\color{ascTeal600}\checkmark}] \textbf{Slides 2 and 6 are reading notes.}
+      The learning framework, the SSSP and MST limits, and the algorithm
+      examples (Bellman--Ford, knapsack, PageRank) follow Wittig et
+      al.\pcite{1}, a learning-theory paper, together with the standard
+      GNN-expressivity literature\pcite{2--9}.
     \item[{\color{ascTeal600}\checkmark}] \textbf{Slides 11--14 are proved.}
       The encoding into VP-CCS, the main theorem, and the locality transfer
       are from the companion paper\pcite{16}, with the proofs mechanised in
       Lean~4. The correspondence holds at round boundaries and for the
       observable output; no full-abstraction or bisimulation-preservation
       result is claimed.
-    \item[{\color{ascSlate400}$\circ$}] \textbf{Slides 8--10 and 15 are informal context.}
-      The comparison with the $\pi$-calculus\pcite{11}, the
+    \item[{\color{ascSlate400}$\circ$}] \textbf{Slides 3--5, 8--10 and 15 are informal context.}
+      The recursive-function hierarchy\pcite{15} is this deck's own framing;
+      it is not in Wittig et al. The comparison with the $\pi$-calculus\pcite{11}, the
       $\rho$-calculus\pcite{13}, and the $\lambda$-calculus\pcite{14}, and the
       placement below guarded recursion\pcite{12}, use classical results as
       orientation. The paper makes no claim about the power of unrestricted
