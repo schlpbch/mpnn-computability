@@ -199,7 +199,7 @@ def Shape (G : Graph XV XE) (L : Nat) (p : (Proc H Msg)) : Prop :=
 
 def ShapeOK (G : Graph XV XE) (L : Nat) (cs : List (Proc H Msg)) : Prop := ∀ p ∈ cs, Shape G L p
 
-theorem network_shape (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
+theorem network_shape (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L) :
     ShapeOK G L (network G M L) := by
   intro p hp
   simp only [network, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_singleton] at hp
@@ -478,7 +478,7 @@ theorem locate_in (G : Graph XV XE) (L : Nat) {Y : (Proc H Msg)} {z : Chan} (hY 
 /-! ### The configuration just before the last acknowledgement of round `t` -/
 
 structure AtAck (G : Graph XV XE) (L t r : Nat) (c : List (Proc H Msg)) : Prop where
-  hG   : G.Wfp
+  hG   : G.WfNonempty
   hrt  : r + t = L
   ht   : 1 ≤ t
   hr   : 1 ≤ r
@@ -687,7 +687,7 @@ theorem AtAck.pending {G : Graph XV XE} {L t r : Nat} {c : List (Proc H Msg)} (h
 /-- For `1 ≤ t < L`, every run to a terminal configuration passes through a configuration `c'`
 whose pending internal channels are exactly the releases `g t v` and all channels of rounds
 `> t`, and in which every component only ever emits the values prescribed by the MPNN. -/
-theorem network_boundary (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem network_boundary (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {t : Nat} (ht : 1 ≤ t) (htL : t < L) {fin : List (Proc H Msg)}
     (hs : Steps (network G M L) fin) (hT : Terminal fin) :
     ∃ c', Steps (network G M L) c' ∧ Steps c' fin ∧

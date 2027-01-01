@@ -12,14 +12,6 @@ namespace Mpnn
 
 variable {XV XE H Msg A : Type}
 
-/-- Symmetric simple graph with neighbours in range. -/
-structure Graph.Wf (G : Graph XV XE) : Prop where
-  nodup : ∀ v, (G.nbrs v).Nodup
-  symm  : ∀ u v, v ∈ G.nbrs u → u ∈ G.nbrs v
-  bound : ∀ u v, v ∈ G.nbrs u → u < G.n ∧ v < G.n
-
-theorem Graph.Wf.simple {G : Graph XV XE} (h : G.Wf) : G.Simple := ⟨h.nodup⟩
-
 theorem mem_edges (G : Graph XV XE) (u v : Nat) : (u, v) ∈ G.edges ↔ u < G.n ∧ v ∈ G.nbrs u := by
   simp [Graph.edges, Graph.verts]
 
@@ -152,7 +144,7 @@ theorem mem_ctrlIns (G : Graph XV XE) : ∀ r t ch, ch ∈ ctrlIns G r t ↔
 
 theorem mem_netOuts_c (G : Graph XV XE) (L t u v : Nat) :
     Chan.c t u v ∈ netOuts G L ↔ 1 ≤ t ∧ t ≤ L ∧ u < G.n ∧ v ∈ G.nbrs u := by
-  simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts, mem_edges]
+  simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts]
   grind
 
 theorem mem_netIns_c (G : Graph XV XE) (L t u v : Nat) :
@@ -171,32 +163,32 @@ theorem mem_netOuts_d (G : Graph XV XE) (L t u v : Nat) :
 
 theorem mem_netIns_d (G : Graph XV XE) (L t u v : Nat) :
     Chan.d t u v ∈ netIns G L ↔ 1 ≤ t ∧ t ≤ L ∧ v < G.n ∧ u ∈ G.nbrs v := by
-  simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts, mem_edges]
+  simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts]
   grind
 
 theorem mem_netOuts_q (G : Graph XV XE) (L t v : Nat) :
     Chan.q t v ∈ netOuts G L ↔ 1 ≤ t ∧ t ≤ L ∧ v < G.n := by
-  simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts, mem_edges]
+  simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts]
   grind
 
 theorem mem_netIns_q (G : Graph XV XE) (L t v : Nat) :
     Chan.q t v ∈ netIns G L ↔ 1 ≤ t ∧ t ≤ L ∧ v < G.n := by
-  simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts, mem_edges]
+  simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts]
   grind
 
 theorem mem_netOuts_g (G : Graph XV XE) (L t v : Nat) :
     Chan.g t v ∈ netOuts G L ↔ 1 ≤ t ∧ t < L ∧ v < G.n := by
-  simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts, mem_edges]
+  simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts]
   grind
 
 theorem mem_netIns_g (G : Graph XV XE) (L t v : Nat) :
     Chan.g t v ∈ netIns G L ↔ 1 ≤ t ∧ t < L ∧ v < G.n := by
-  simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts, mem_edges]
+  simp [netIns, mem_vertIns, mem_ctrlIns, Graph.verts]
   grind
 
 theorem mem_netOuts_o (G : Graph XV XE) (L v : Nat) :
     Chan.o v ∈ netOuts G L ↔ 1 ≤ L ∧ v < G.n := by
-  simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts, mem_edges]
+  simp [netOuts, mem_vertOuts, mem_ctrlOuts, Graph.verts]
   grind
 
 theorem not_mem_netIns_o (G : Graph XV XE) (L v : Nat) : Chan.o v ∉ netIns G L := by
@@ -208,9 +200,9 @@ theorem count_one_of_nodup {α : Type} [DecidableEq α] (a : α) :
   | x :: xs, hn, h => by
     rw [List.nodup_cons] at hn
     by_cases hx : x = a
-    · subst hx; simp [List.count_cons, List.count_eq_zero_of_not_mem hn.1]
+    · subst hx; simp [List.count_eq_zero_of_not_mem hn.1]
     · have : a ∈ xs := by simpa [Ne.symm hx] using h
-      simp [List.count_cons, hx, count_one_of_nodup a xs hn.2 this]
+      simp [hx, count_one_of_nodup a xs hn.2 this]
 
 /-- Every internal channel that is sent on is also received on, and conversely. -/
 theorem network_matched (G : Graph XV XE) (hG : G.Wf) (L : Nat) (ch : Chan)
@@ -241,8 +233,8 @@ theorem network_exactly_once (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Na
      ((network G M L).flatMap Proc.ins).count ch = 1) ∨
     (((network G M L).flatMap Proc.outs).count ch = 0 ∧
      ((network G M L).flatMap Proc.ins).count ch = 0) := by
-  have h1 := network_outs_nodup G M L hG.simple
-  have h2 := network_ins_nodup G M L hG.simple
+  have h1 := network_outs_nodup G M L hG.nodupNbrs
+  have h2 := network_ins_nodup G M L hG.nodupNbrs
   rw [network_outs] at h1 ⊢
   rw [network_ins] at h2 ⊢
   have hm := network_matched G hG L ch hch

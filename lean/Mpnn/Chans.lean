@@ -8,7 +8,7 @@ faithful because channel names never depend on received data (no channel mobilit
 which is made precise by the lemmas `vert_outs` / `vert_ins`: the channel lists are
 independent of the state parameter `h` and of every received value.
 
-Main results (for a simple graph, i.e. duplicate-free neighbour lists):
+Main results (for duplicate-free neighbour lists, `Graph.NodupNbrs`):
 * `network_outs_nodup`: every channel occurs in at most one output prefix;
 * `network_ins_nodup`:  every channel occurs in at most one input prefix.
 -/
@@ -159,7 +159,7 @@ theorem ctrl_outs (G : Graph XV XE) : ∀ r t, (ctrl (H := H) (Msg := Msg) G r t
     rw [ackAll_outs]
     by_cases hr : r = 0
     · simp [hr, ctrlOuts, Proc.outs]
-    · simp [hr, ctrlOuts, parAll_outs, Proc.outs, List.flatMap_map, Function.comp_def,
+    · simp [hr, ctrlOuts, parAll_outs, Proc.outs, List.flatMap_map, 
         flatMap_singleton', ctrl_outs G r (t + 1)]
 
 theorem ctrl_ins (G : Graph XV XE) : ∀ r t, (ctrl (H := H) (Msg := Msg) G r t).ins = ctrlIns G r t
@@ -169,8 +169,8 @@ theorem ctrl_ins (G : Graph XV XE) : ∀ r t, (ctrl (H := H) (Msg := Msg) G r t)
     rw [ackAll_ins]
     by_cases hr : r = 0
     · simp [hr, ctrlIns, Proc.ins]
-    · simp [hr, ctrlIns, parAll_ins, Proc.ins, List.flatMap_map, Function.comp_def,
-        flatMap_singleton', ctrl_ins G r (t + 1)]
+    · simp [hr, ctrlIns, parAll_ins, Proc.ins, List.flatMap_map, 
+        ctrl_ins G r (t + 1)]
 
 /-! ### Which channels can occur (round lower bounds) -/
 
@@ -325,11 +325,7 @@ theorem ctrlIns_nodup (G : Graph XV XE) : ∀ r t, (ctrlIns G r t).Nodup
         obtain ⟨s, v', hs, e⟩ := ctrlIns_shape G r (t + 1) b hb
         subst e; simp at hab; omega
 
-/-- A simple graph: duplicate-free neighbour lists. -/
-structure Graph.Simple (G : Graph XV XE) : Prop where
-  nodup : ∀ v, (G.nbrs v).Nodup
-
-theorem edges_nodup (G : Graph XV XE) (hG : G.Simple) : G.edges.Nodup := by
+theorem edges_nodup (G : Graph XV XE) (hG : G.NodupNbrs) : G.edges.Nodup := by
   unfold Graph.edges
   refine nodup_flatMap' _ _ (verts_nodup G) ?_ ?_
   · intro u _
@@ -354,14 +350,14 @@ def netIns (G : Graph XV XE) (L : Nat) : List Chan :=
 theorem network_outs (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) :
     (network G M L).flatMap Proc.outs = netOuts G L := by
   simp [network, netOuts, List.flatMap_append, List.flatMap_map, flatMap_flatMap', flatMap_singleton',
-    Function.comp_def, vert_outs, relay, Proc.outs, ctrl_outs]
+    vert_outs, relay, Proc.outs, ctrl_outs]
 
 theorem network_ins (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) :
     (network G M L).flatMap Proc.ins = netIns G L := by
   simp [network, netIns, List.flatMap_append, List.flatMap_map, flatMap_flatMap', flatMap_singleton',
-    Function.comp_def, vert_ins, relay, Proc.ins, ctrl_ins]
+    vert_ins, relay, Proc.ins, ctrl_ins]
 
-theorem netOuts_nodup (G : Graph XV XE) (hG : G.Simple) (L : Nat) : (netOuts G L).Nodup := by
+theorem netOuts_nodup (G : Graph XV XE) (hG : G.NodupNbrs) (L : Nat) : (netOuts G L).Nodup := by
   unfold netOuts
   have hA : (G.verts.flatMap (fun v => vertOuts G L 1 v)).Nodup := by
     refine nodup_flatMap' _ _ (verts_nodup G) (fun v _ => vertOuts_nodup G v (hG.nodup v) L 1) ?_
@@ -395,7 +391,7 @@ theorem netOuts_nodup (G : Graph XV XE) (hG : G.Simple) (L : Nat) : (netOuts G L
       obtain ⟨e, _, rfl⟩ := List.mem_map.mp hi
       simp at hab
 
-theorem netIns_nodup (G : Graph XV XE) (hG : G.Simple) (L : Nat) : (netIns G L).Nodup := by
+theorem netIns_nodup (G : Graph XV XE) (hG : G.NodupNbrs) (L : Nat) : (netIns G L).Nodup := by
   unfold netIns
   have hA : (G.verts.flatMap (fun v => vertIns G L 1 v)).Nodup := by
     refine nodup_flatMap' _ _ (verts_nodup G) (fun v _ => vertIns_nodup G v (hG.nodup v) L 1) ?_
@@ -430,12 +426,12 @@ theorem netIns_nodup (G : Graph XV XE) (hG : G.Simple) (L : Nat) : (netIns G L).
       simp at hab
 
 /-- Every channel occurs in at most one output prefix of the network. -/
-theorem network_outs_nodup (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Simple) :
+theorem network_outs_nodup (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.NodupNbrs) :
     ((network G M L).flatMap Proc.outs).Nodup := by
   rw [network_outs]; exact netOuts_nodup G hG L
 
 /-- Every channel occurs in at most one input prefix of the network. -/
-theorem network_ins_nodup (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Simple) :
+theorem network_ins_nodup (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.NodupNbrs) :
     ((network G M L).flatMap Proc.ins).Nodup := by
   rw [network_ins]; exact netIns_nodup G hG L
 

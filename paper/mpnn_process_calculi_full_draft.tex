@@ -128,7 +128,7 @@ The contributions are:
   \item protocol-level theorems on exactly-once delivery, phase completion,
   barrier correctness, the number of communications, and the round-boundary
   correspondence (Theorems~\ref{thm:trace} and~\ref{thm:boundary});
-  \item a mechanisation of items 3 and 4 in Lean~4, for all finite simple
+  \item a mechanisation of items 1 to 4 in Lean~4, for all finite simple
   graphs with at least one vertex and arbitrary data types and local
   functions; the development is publicly available
   (Appendix~\ref{app:lean}) and its scope is delimited in
@@ -503,7 +503,7 @@ where prefixes are
 \[
 \alpha ::= a(x)\mid\overline a\langle e\rangle,
 \]
-and $A$ is a finite set of channel names.
+and $A$ is a set of channel names.
 A \emph{definition environment} $\Delta$ is a finite set of process definitions
 $X(x_1,\ldots,x_k)\overset{\mathrm{def}}=P_X$ with pairwise distinct
 parameters, one for each process identifier $X$, such that the only free
@@ -534,6 +534,10 @@ definitions are available.
 \]
 read as an internal step, the input of $v$ on $a$, and the output of $v$ on
 $a$. Write $\mathrm{ch}(a(v))=\mathrm{ch}(\overline a\langle v\rangle)=a$.
+Channels are \emph{sorted}: each channel name $a$ has a set
+$\mathrm{Val}_a\subseteq\mathrm{Val}$ of values that it carries, and labels
+$a(v)$ and $\overline a\langle v\rangle$ are formed only for
+$v\in\mathrm{Val}_a$.
 
 \begin{definition}[Transition relation]\label{def:lts}
 For a fixed definition environment $\Delta$, the relation
@@ -542,10 +546,10 @@ the following rules, together with the symmetric variants of
 \rn{Par} and \rn{Com}.
 \[
 \begin{array}{@{}c@{}}
-\rn{Out}\ \dfrac{e\Downarrow v}
+\rn{Out}\ \dfrac{e\Downarrow v\qquad v\in\mathrm{Val}_a}
   {\overline a\langle e\rangle.P\xrightarrow{\overline a\langle v\rangle}P}
 \qquad
-\rn{In}\ \dfrac{v\in\mathrm{Val}}
+\rn{In}\ \dfrac{v\in\mathrm{Val}_a}
   {a(x).P\xrightarrow{a(v)}P[v/x]}
 \\[3ex]
 \rn{Par}\ \dfrac{P\xrightarrow{\ell}P'}{P\mid Q\xrightarrow{\ell}P'\mid Q}
@@ -571,7 +575,7 @@ definition of $X$ in $\Delta$.
 \end{definition}
 
 The semantics is \emph{early}: an input prefix has one transition for each
-value, and \rn{Com} requires the received value to equal the sent one.
+value of the channel's sort, and \rn{Com} requires the received value to equal the sent one.
 Output expressions are evaluated when the output is performed. Local
 evaluation and definition unfolding are \emph{administrative}: by
 \rn{Let} and \rn{Def} they take no step of their own, so
@@ -581,13 +585,10 @@ on a channel that is not restricted is visible to the environment by
 \rn{Out}, \rn{Par}, and \rn{Res}, whereas an output on a
 restricted channel can occur only as part of a communication.
 
-\emph{Structural congruence} $\equiv$ is the least congruence on closed
-processes containing commutativity and associativity of $\mid$,
-$P\mid\Nil\equiv P$, and the administrative equations
-$\Let x=e\ \mathbf{in}\ P\equiv P[v/x]$ for $e\Downarrow v$ and
-$X(e_1,\ldots,e_k)\equiv P_X[v_1/x_1,\ldots,v_k/x_k]$ for
-$e_i\Downarrow v_i$. As in CCS~\cite{milner1989}, structurally congruent
-processes have the same transitions up to $\equiv$.
+No structural congruence is used. The rules \rn{Let} and \rn{Def} already
+give a term the transitions of its evaluated and unfolded form, and parallel
+compositions are compared up to the order of their components only for
+configurations (Section~\ref{sec:correctness}).
 
 \subsection{Observable output semantics}
 \label{sec:obs}
@@ -633,7 +634,9 @@ d_{u,v}^{t}.
 The first connects sender $u$ to the relay associated with $(u,v)$; the
 second connects that relay to receiver $v$. For each vertex $v$ and
 non-final round $t$, introduce a release channel $g_v^t$. Acknowledgement
-channels are denoted $q_v^t$.
+channels are denoted $q_v^t$. The channels $c$ and $d$ carry messages
+($\mathrm{Val}_a=\mathcal M$), the channels $q$ and $g$ carry the unit value,
+and the output channels $o_v$ introduced next carry states.
 
 In addition, for each vertex $v$ there is an output channel $o_v$, on which
 $v$ emits its final state after round $L$. The channels $o_v$ are
@@ -816,8 +819,7 @@ and
 K_t=\operatorname{Release}_t\mid\operatorname{Barrier}_{t+1}.
 \]
 For the final round, $K_L=\Nil$. The iterated parallel composition is taken in
-ascending vertex order and associates to the right; by structural congruence
-the choice is immaterial. The controller $B_1=\operatorname{Barrier}_1$ is a
+ascending vertex order and associates to the right. The controller $B_1=\operatorname{Barrier}_1$ is a
 closed term, defined by recursion on $L-t$, and uses no process identifiers.
 
 The parallel release construction is intended to make each release
@@ -855,7 +857,9 @@ A=\{c_{u,v}^t,d_{u,v}^t\mid (u,v)\in\overrightarrow E,\ 1\le t\le L\}
 \cup\{q_v^t\mid v\in V,\ 1\le t\le L\}
 \cup\{g_v^t\mid v\in V,\ 1\le t<L\}
 \]
-is the set of internal channel names. The output channels $o_v$ are not in
+is the set of internal channel names. (Restricting all channel names other
+than the $o_v$ has the same effect, since no other name occurs in the network;
+the mechanisation does so.) The output channels $o_v$ are not in
 $A$; they are the only free channels of the network, and every occurrence of
 $o_v$ is an output prefix followed by $\Nil$. The network is a closed process
 over the definition environment $\{V_v^t\mid v\in V,\ 1\le t\le L\}$, with
@@ -902,51 +906,80 @@ attributes, and the mechanised statements assume neither (Remark~\ref{rem:scope}
 
 \subsection{Configurations and steps}
 
-A \emph{configuration} is a finite list of closed processes, read as their
-parallel composition up to permutation of the components; all channels other
-than the output channels $o_v$ are restricted. A \emph{step}
-$P\to P'$ is a rendezvous
-\[
-\overline a\langle v\rangle.Q \mid a(x).R \mid S
-\ \longrightarrow\
-Q \mid R[v/x] \mid S,
-\]
-with the continuations flattened into separate parallel components and local
-$\Let$-evaluation and definition unfolding performed eagerly. A
-configuration is \emph{terminal} if no step is possible. An \emph{execution}
-is a finite or infinite sequence of steps; it is \emph{maximal} if it is
-infinite or ends in a terminal configuration.
+The proofs of this section work with evaluated processes. An \emph{evaluated
+process} is $\Nil$, an output prefix $\overline a\langle v\rangle.p$ carrying a
+value, an input prefix $a(x).p$ whose continuation is a function of the
+received value, or a parallel composition of evaluated processes; its
+transitions are given by \rn{Out}, \rn{In}, \rn{Par}, and \rn{Com}. A closed
+term $P$ without restriction \emph{denotes} the evaluated process
+$\lfloor P\rfloor$ obtained by evaluating its output expressions and its
+$\Let$ constructs and by unfolding its calls; under an input prefix $a(x).P'$
+this is done for $P'[v/x]$, for every $v\in\mathrm{Val}_a$. The process
+$\lfloor P\rfloor$ exists if all these evaluations succeed and the unfolding
+ends, which is the case for the terms of the translation.
 
-Configurations and steps are a presentation of the internal steps of
-Section~\ref{sec:lts} for the fragment used by the translation.
+A \emph{configuration} is a finite list of evaluated prefix processes, read as
+their parallel composition up to permutation of the components; all channels
+other than the output channels $o_v$ are restricted. The configuration of an
+evaluated process consists of its parallel components other than $\Nil$. A
+\emph{step} $C\to C'$ is a rendezvous
+\[
+\overline a\langle v\rangle.q \mid a(x).r \mid S
+\ \longrightarrow\
+q \mid r(v) \mid S,
+\]
+with the continuations split into their parallel components. A configuration
+is \emph{terminal} if no step is possible. An \emph{execution} is a finite or
+infinite sequence of steps; it is \emph{maximal} if it is infinite or ends in
+a terminal configuration.
+
+Configurations and steps are a presentation of the transition system of
+Section~\ref{sec:lts} for the terms of the translation, in the following
+sense.
 
 \begin{proposition}[Steps are internal transitions]\label{prop:steps}
-Let $N=\llbracket G,M,L\rrbracket$. Every process reachable from $N$ by internal
-steps is structurally congruent to $(P_1\mid\cdots\mid P_m)\setminus A$, where
-each $P_i$ is an input or output prefix process. For such a process,
-$(P_1\mid\cdots\mid P_m)\setminus A\xrightarrow{\tau}Q$ if and only if there are
-$i\ne j$ with $P_i=\overline a\langle e\rangle.P'$, $e\Downarrow v$,
-$P_j=a(x).P''$, and $Q$ structurally congruent to the process obtained by
-replacing $P_i$ by $P'$ and $P_j$ by $P''[v/x]$. Moreover
-$\mathrm{Obs}((P_1\mid\cdots\mid P_m)\setminus A)$ is the set of pairs $(o_w,v)$
-such that some $P_i$ is $\overline{o_w}\langle e\rangle.\Nil$ with
-$e\Downarrow v$.
+Let $P$ be a closed term without restriction for which $\lfloor P\rfloor$
+exists.
+\begin{enumerate}
+  \item \emph{Bisimulation.} If $P\xrightarrow{\ell}P'$ then
+  $\lfloor P\rfloor\xrightarrow{\ell}\lfloor P'\rfloor$. Conversely, if
+  $\lfloor P\rfloor\xrightarrow{\ell}p'$ then $P\xrightarrow{\ell}P'$ for some
+  $P'$ with $\lfloor P'\rfloor=p'$. Hence $P\setminus A$ and
+  $\lfloor P\rfloor$ under the restriction of $A$ have the same internal
+  transitions and the same observations, and the rules \rn{Let} and \rn{Def}
+  contribute no transitions of their own.
+  \item \emph{Steps.} An evaluated process $p$ has an internal transition to
+  $p'$ if and only if the configuration of $p$ has a step to the configuration
+  of $p'$, up to permutation; $p$ is stable if and only if its configuration
+  is terminal; and the outputs offered by $p$ are the head outputs of its
+  configuration.
+  \item \emph{Translation.} $\llbracket G,M,L\rrbracket=B\setminus A$ for a term
+  $B$ such that $\lfloor B\rfloor$ exists and its configuration is the list of
+  the initial vertex processes, the relays, and the controller.
+\end{enumerate}
 \end{proposition}
 
 \begin{proof}
-In the translation, restriction occurs only at top level. By \rn{Let} and \rn{Def},
-local evaluation and unfolding are absorbed by structural congruence, which
-also flattens parallel compositions and removes $\Nil$. A derivation of a
-$\tau$ transition under the top-level restriction can therefore use only
-\rn{Out}, \rn{In}, \rn{Par}, \rn{Com}, and
-\rn{Res}, and since the only rule with conclusion $\tau$ and premises with other labels is \rn{Com}, it contains exactly one
-application of \rn{Com}, to two head prefixes of opposite polarity on
-the same channel. Conversely any such pair yields a $\tau$ transition. For the
-observation, an output transition passes \rn{Res} only on a channel
-outside $A$, that is, on some $o_w$.
-\emph{Mechanised:} \lean{tau\_step}, \lean{step\_tau}, \lean{taus\_steps},
-\lean{steps\_taus}, \lean{stable\_iff}, \lean{obs\_iff}.
+(1) By induction on the derivation of the transition in one direction, and on
+the construction of $\lfloor P\rfloor$ in the other. The rules \rn{Let} and
+\rn{Def} match the evaluation and unfolding steps in the construction of
+$\lfloor P\rfloor$; for \rn{Com} one uses that an output of
+$\lfloor P\rfloor$ on $a$ carries a value in $\mathrm{Val}_a$. The statement
+for $P\setminus A$ follows by \rn{Res}.
+(2) The only rule with conclusion $\tau$ and premises with other labels is
+\rn{Com}, so a derivation of an internal transition contains exactly one
+application of \rn{Com}, to two head prefixes of opposite polarity on the
+same channel; conversely any such pair yields an internal transition.
+(3) By substitution into the send and receive schemas and induction on the
+number of remaining rounds.
+\emph{Mechanised:} (1) \lean{den\_fwd}, \lean{den\_bwd}, \lean{denR\_obs};
+(2) \lean{tau\_step}, \lean{step\_tau}, \lean{stable\_iff}, \lean{obs\_iff};
+(3) \lean{dnet\_den}, \lean{netProc\_flat}.
 \end{proof}
+
+Consequently the results below, which are proved for configurations, hold for
+the term $\llbracket G,M,L\rrbracket$ in the transition system of
+Definition~\ref{def:lts}.
 
 \subsection{Round-boundary relation}
 
@@ -1180,50 +1213,53 @@ By Proposition~\ref{prop:steps}, maximal sequences of internal steps correspond
 to maximal executions, stable processes to terminal configurations, and the
 observation of a terminal configuration is the set of its pending outputs on
 the $o_v$. The claim is then Theorem~\ref{thm:main}.
-\emph{Mechanised:} \lean{network\_lts\_terminates}, \lean{network\_yields}.
+\emph{Mechanised:} for the term, \lean{dnet\_terminates} and
+\lean{dnet\_yields}; for its evaluated process,
+\lean{network\_lts\_terminates} and \lean{network\_yields}.
 \end{proof}
 
 \begin{remark}[Scope of the mechanisation]\label{rem:scope}
-The Lean development covers exactly the fragment used here and differs from the
-informal text in the following ways.
+The Lean development covers the calculus, the translation, and the results of
+this section, in the following form.
 \begin{itemize}
-  \item The semantics is the rendezvous rule above on lists of parallel
-  components, with input binders represented as functions (higher-order abstract
-  syntax), so variable capture does not arise. The labelled transition
-  system of Definition~\ref{def:lts} is mechanised for the same fragment: the
-  rules \rn{Out}, \rn{In}, \rn{Par}, \rn{Com}, and \rn{Res} for one top-level
-  restriction of all internal channels. Its internal transitions are proved
-  to coincide with steps, up to permutation of the components
-  (Proposition~\ref{prop:steps}), and Corollary~\ref{cor:obs} is proved for
-  it. The expression syntax, $\Let$, process definitions, and structural
-  congruence have no counterpart in Lean, where output values and
-  continuations are computed by Lean functions; that the paper's
-  administrative rules \rn{Let} and \rn{Def} agree with this evaluation is
-  not mechanised.
+  \item The calculus of Section~\ref{sec:vpccs} is mechanised with its syntax:
+  data values, expressions with named variables and substitution, processes
+  with prefixes, parallel composition, restriction, $\Let$, and calls, and the
+  transition system with all seven rules of Definition~\ref{def:lts}. The
+  translation is a Lean function producing a term and a definition
+  environment. Bound variables are concrete names without renaming; since
+  only closed values are substituted, no capture can occur. The formers
+  $\mathsf{ms}_k$ are built from the empty collection and insertion of one
+  message, iterated parallel compositions end in $\Nil$, and the restricted
+  set is the set of all channel names other than the $o_v$.
+  \item The lemmas and theorems of this section are proved for configurations,
+  where input continuations are Lean functions. They transfer to terms by
+  Proposition~\ref{prop:steps}, whose bisimulation is mechanised as a relation
+  between terms and evaluated processes. Termination and the observable
+  output (Theorem~\ref{thm:main}(1), Corollary~\ref{cor:obs}) are also stated
+  and proved directly for the term. The shape of terminal configurations and
+  Theorems~\ref{thm:trace} and~\ref{thm:boundary} are stated for
+  configurations only.
   \item The data domains $\mathcal X_V$, $\mathcal X_E$, $\mathcal H$,
   $\mathcal M$, and $\mathcal A$ are arbitrary types and the local functions
-  are arbitrary functions between them. Values passed on channels are the
-  unit, messages, and hidden states. Multisets are not used: aggregation is a
-  function on lists, applied to the received messages in the order of the
-  neighbour enumeration, and all theorems hold for every such function. For
-  aggregation that is invariant under permutation of its argument, the MPNN
-  states, and hence the outputs of the network, do not depend on the
-  enumeration (\lean{hid\_perm}, \lean{network\_yields\_enum}); this is the
-  mechanised form of the requirement that $\operatorname{AGG}_t$ be defined on
-  multisets.
-  \item The mechanised notion of well-formed instance is weaker than
-  Definition~\ref{def:wf}: it requires $n\ge1$, $L\ge1$, repetition-free
-  neighbour lists with elements in $V$, and symmetric neighbourhoods, but
-  neither that a vertex is absent from its own neighbourhood nor that the
-  attribute of $(u,v)$ equals that of $(v,u)$. Every well-formed instance
-  satisfies it, so all mechanised statements apply.
-  \item Of the results of Sections~\ref{sec:locality}
-  and~\ref{sec:discussion}, only the locality theorem
-  (Theorem~\ref{thm:local}) and its transfer to the encoding are mechanised,
-  for graphs with the same vertex names and the same neighbour enumerations
-  on the ball; the corollary for isomorphic neighbourhoods is not.
-  The 1-WL theorem is cited, and the remarks on effective computability and
-  the calculus comparisons are informal.
+  are arbitrary functions between them. Multisets are not used: collections of
+  messages are lists, aggregation is a function on lists applied to the
+  received messages in the order of the neighbour enumeration, and all
+  theorems hold for every such function. For aggregation that is invariant
+  under permutation of its argument, the MPNN states, and hence the outputs
+  of the network, do not depend on the enumeration (\lean{hid\_perm},
+  \lean{network\_yields\_enum}); this is the mechanised form of the
+  requirement that $\operatorname{AGG}_t$ be defined on multisets.
+  \item Definition~\ref{def:wf} is the Lean predicate \lean{Graph.Simple}.
+  The theorems are proved under the weaker \lean{Graph.WfNonempty}, which requires
+  $n\ge1$, repetition-free neighbour lists with elements in $V$, and
+  symmetric neighbourhoods, but neither that a vertex is absent from its own
+  neighbourhood nor that the attribute of $(u,v)$ equals that of $(v,u)$.
+  \item Of Section~\ref{sec:locality}, the locality theorem, its corollary,
+  its transfer to the encoding, and the upper bound of the 1-WL theorem are
+  mechanised. The converse of the 1-WL theorem is cited, and the remarks on
+  effective computability and the calculus comparisons of
+  Section~\ref{sec:discussion} are informal.
 \end{itemize}
 \end{remark}
 
@@ -1279,8 +1315,12 @@ then the corresponding root states after $L$ rounds are equal, assuming the
 same MPNN functions and initialisation.
 \end{corollary}
 
-The corollary follows from Theorem~\ref{thm:local} by renaming the vertices
-along the isomorphism.
+The corollary follows by the same induction, carried out along the
+isomorphism; it uses that aggregation is defined on multisets, because an
+isomorphism need not preserve the enumeration of the neighbourhoods. An
+isomorphism is more than is needed: any map of the vertices that preserves
+the attributes and maps each neighbourhood onto the neighbourhood of the image,
+as a multiset, suffices. \emph{Mechanised:} \lean{hid\_local\_iso}.
 
 Locality transfers to the encoding: by Corollary~\ref{cor:obs} the value
 offered on $o_v$ is $h_v^{(L)}$, so it depends only on the radius-$L$
@@ -1324,8 +1364,12 @@ so no graph-level readout and no injectivity assumption on one is involved.
 The first part needs no injectivity. In the converse, it suffices that the
 four conditions hold on the values that arise in $G_1$ and $G_2$.
 
-We do not reprove the theorem, and its form here differs from the statements
-in the cited works as follows. Morris et al.\ state, for a single labelled
+The first part is mechanised, for the refinement that also records the
+attribute of the connecting edge: vertices of the same colour after $t$
+iterations have the same state after $t$ rounds (\lean{wl\_hid}), and graphs
+that are not distinguished have the same multiset of states
+(\lean{wl\_graph}). We do not reprove the converse. The form of the theorem
+here differs from the statements in the cited works as follows. Morris et al.\ state, for a single labelled
 graph and every $t$, that the 1-WL colouring after $t$ iterations refines the
 vertex features after $t$ layers, and that weights exist for which the two are
 equivalent. Xu et al.\ state the bound for graph-level embeddings without a
@@ -1441,8 +1485,9 @@ The limitations of the encoding and its semantics are:
   every vertex. It is a centralised barrier, not a distributed synchroniser,
   and no attempt is made to minimise the number of communications.
   \item The process network is generated for a particular finite input graph
-  and depth. No single term represents all input graphs, and the generation
-  procedure is not itself formalised as a computable function.
+  and depth. No single term represents all input graphs; the term is the
+  value of a function of the graph and the depth, and no complexity bound for
+  that function is given.
   \item The correspondence is formulated at round boundaries and for the
   observable output. No full-abstraction result or bisimulation-preservation
   theorem is claimed, and outputs are observed without interaction with an
@@ -1462,9 +1507,9 @@ of an interleaved execution, established by machine-checked proof. The
 expressive power is unchanged: locality and the 1-WL bound carry over, and no
 computability classification is derived.
 
-Several steps remain. First, the mechanisation should be extended to the full
-calculus of Section~\ref{sec:vpccs}, with a deep embedding of expressions,
-$\Let$, and process definitions. Second, receiver-dependent messages and
+Several steps remain. First, the protocol-level theorems are mechanised for
+configurations and should be restated for terms, and the converse of the 1-WL
+bound should be mechanised. Second, receiver-dependent messages and
 asynchronous or lossy communication should be treated. Finally, a uniform
 effective construction and complexity bounds would be needed for a
 computability classification. More broadly, the approach suggests that process
@@ -1643,7 +1688,7 @@ axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
 \toprule
 File & Content \\
 \midrule
-\texttt{Semantics} & graphs, sender-state MPNN over arbitrary data types, \lean{hid}, independence of the neighbour enumeration \\
+\texttt{Semantics} & graphs, well-formedness (Definition~\ref{def:wf}), sender-state MPNN over arbitrary data types, \lean{hid}, independence of the neighbour enumeration \\
 \texttt{Process} & channels, processes, translation \lean{network}, executable scheduler \\
 \texttt{Step} & step relation over all schedules, soundness of the scheduler \\
 \texttt{Chans} & channel-use invariant (Lemma~\ref{lem:use}, at most one) \\
@@ -1657,6 +1702,9 @@ File & Content \\
 \texttt{Forms} & table of vertex residuals, syntactic boundary (Theorem~\ref{thm:boundary}(3)) \\
 \texttt{Lts} & labelled transitions, agreement with steps, observable output (Proposition~\ref{prop:steps}, Corollary~\ref{cor:obs}) \\
 \texttt{Locality} & radius-$L$ locality of the MPNN states (Theorem~\ref{thm:local}) \\
+\texttt{Deep} & syntax of VP-CCS, transition system with \rn{Let}, \rn{Def}, \rn{Res}, bisimulation with evaluated processes (Definition~\ref{def:lts}, Proposition~\ref{prop:steps}(1)) \\
+\texttt{DeepNet} & the translation as a term, its evaluated process, termination and observable output for the term (Proposition~\ref{prop:steps}(3), Corollary~\ref{cor:obs}) \\
+\texttt{Wl} & locality up to renaming, 1-WL upper bound (Section~\ref{sec:locality}) \\
 \texttt{Example} & the three-vertex example of Appendix~\ref{app:example} \\
 \bottomrule
 \end{tabular}

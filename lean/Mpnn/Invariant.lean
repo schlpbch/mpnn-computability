@@ -210,7 +210,7 @@ theorem no_infinite (f : Nat → List (Proc H Msg)) (h0 : CfgUnif (f 0)) :
 /-! ### Consequences for the generated network -/
 
 theorem network_good (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wf) : Good (network G M L) :=
-  ⟨network_unif G M L, network_outs_nodup G M L hG.simple, network_ins_nodup G M L hG.simple⟩
+  ⟨network_unif G M L, network_outs_nodup G M L hG.nodupNbrs, network_ins_nodup G M L hG.nodupNbrs⟩
 
 theorem reachable_good (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wf) {cs : List (Proc H Msg)}
     (h : Steps (network G M L) cs) : Good cs :=

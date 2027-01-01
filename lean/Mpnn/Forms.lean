@@ -73,8 +73,8 @@ theorem recv_table (G : Graph XV XE) (M : Model XV XE H Msg A) (L v k s : Nat) (
     simp only [recvAll]
     rw [h, vK_done]
     by_cases hk0 : k = 0
-    · simp only [hk0, if_true]; exact VForm.ackLast s (by omega)
-    · simp only [hk0, if_false]; exact VForm.ack k s hk hk0
+    · simp only [hk0, ite_true]; exact VForm.ackLast s (by omega)
+    · simp only [hk0, ite_false]; exact VForm.ack k s hk hk0
   | u :: us, pre, h => by
     simp only [recvAll]; exact VForm.recv k s pre u us hk h
 
@@ -101,7 +101,7 @@ def NonV (G : Graph XV XE) (L : Nat) (p : (Proc H Msg)) : Prop :=
 def VOK (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (cs : List (Proc H Msg)) : Prop :=
   ∀ p ∈ cs, NonV G L p ∨ ∃ v, VForm G M L v p
 
-theorem network_vok (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
+theorem network_vok (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L) :
     VOK G M L (network G M L) := by
   intro p hp
   simp only [network, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_singleton] at hp
@@ -222,7 +222,7 @@ theorem head_bound {G : Graph XV XE} {N : Nat} {Y : (Proc H Msg)} {ch : Chan} {r
 passes through a configuration in which the pending internal channels are exactly the
 releases of round `t` and the channels of later rounds, and in which the process of every
 vertex `v` is literally `g_v^t(x).V_v^{t+1}(h_v^{(t)})`. -/
-theorem network_boundary_syntactic (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem network_boundary_syntactic (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {t : Nat} (ht : 1 ≤ t) (htL : t < L) {fin : List (Proc H Msg)}
     (hs : Steps (network G M L) fin) (hT : Terminal fin) :
     ∃ c', Steps (network G M L) c' ∧ Steps c' fin ∧

@@ -13,3 +13,6 @@ import Mpnn.Trace
 import Mpnn.Forms
 import Mpnn.Lts
 import Mpnn.Locality
+import Mpnn.Deep
+import Mpnn.DeepNet
+import Mpnn.Wl

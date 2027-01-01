@@ -101,17 +101,17 @@ theorem netIns_netOuts (G : Graph XV XE) (hG : G.Wf) (L : Nat) {z : Chan} (hi : 
 
 /-- **Exactly-once delivery.** The channels communicated in a complete run are, up to order,
 exactly the internal channels of the network, each once. -/
-theorem trace_perm (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem trace_perm (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) : (chans tr).Perm (netIns G L) := by
   have h := (run_perm hr (network_prog G M L hG hL)).2
   rw [(network_deadlock_free G M L hG hL hr.steps hT).2.1, network_ins, List.append_nil] at h
   exact h.symm
 
-theorem trace_nodup (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem trace_nodup (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) : (chans tr).Nodup :=
-  (trace_perm G M L hG hL hr hT).nodup_iff.2 (netIns_nodup G hG.toWf.simple L)
+  (trace_perm G M L hG hL hr hT).nodup_iff.2 (netIns_nodup G hG.toWf.nodupNbrs L)
 
 /-- Every value communicated is the one prescribed by the MPNN. -/
 theorem trace_values (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat)
@@ -135,7 +135,7 @@ theorem vertSeq_netIns (G : Graph XV XE) (M : Model XV XE H Msg A) (hG : G.Wf) (
 
 /-- When a channel of vertex `w`'s thread is communicated, no earlier channel of that thread
 is still pending. -/
-theorem thread_order_step (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) {m : List (Proc H Msg)}
+theorem thread_order_step (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) {m : List (Proc H Msg)}
     (hP : Prog G G.n m) (hS : ShapeOK G L m) {z : Chan} {x : Val H Msg} {p : (Proc H Msg)} {k : Val H Msg → (Proc H Msg)}
     (hO : Proc.out z x p ∈ m) (hI : Proc.inp z k ∈ m) {w : Nat} (hw : w < G.n) {y : Chan}
     (hyS : y ∈ vertSeq G L 1 w) (hzS : z ∈ vertSeq G L 1 w) (hyi : y.internal = true)
@@ -199,7 +199,7 @@ theorem thread_order_step (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) 
 
 /-- **Program order.** In every complete run, the communications of a vertex thread occur in
 the order of its program text. -/
-theorem thread_order (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem thread_order (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) {w : Nat} (hw : w < G.n) {y z : Chan}
     (hyS : y ∈ vertSeq G L 1 w) (hzS : z ∈ vertSeq G L 1 w) (hyi : y.internal = true)
@@ -224,7 +224,7 @@ theorem thread_order (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG :
 /-- **Barrier correctness / round isolation.** In every complete run, every communication of a
 round `≤ t` other than the releases `g t` precedes every release `g t` and every communication
 of a later round. -/
-theorem round_order (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem round_order (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {t : Nat} (ht : 1 ≤ t) (htL : t < L)
     {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) {y z : Chan} (hy : y ∈ chans tr) (hz : z ∈ chans tr)
@@ -263,7 +263,7 @@ theorem round_order (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : 
   have hyN := (netIns_netOuts G hG.toWf L hyi).2 (hperm.mem_iff.1 hy)
   have hzN := (netIns_netOuts G hG.toWf L hzi).2 (hperm.mem_iff.1 hz)
   have hnd : (chans t1 ++ m.flatMap Proc.outs).Nodup :=
-    hpo.nodup_iff.1 (netOuts_nodup G hG.toWf.simple L)
+    hpo.nodup_iff.1 (netOuts_nodup G hG.toWf.nodupNbrs L)
   rw [List.nodup_append] at hnd
   -- `z` is still pending at `m`, hence communicated after the last ack
   have hzm : z ∈ m.flatMap Proc.outs := (hA.pending M z hzi).2 ⟨hzN, Or.inr hzt⟩
@@ -293,7 +293,7 @@ theorem round_order (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : 
 
 /-- **Send-phase completion.** Vertex `v` acknowledges round `t` only after all its round-`t`
 messages have been sent. -/
-theorem send_before_ack (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem send_before_ack (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) {t v u : Nat} (ht : 1 ≤ t) (htL : t ≤ L) (hv : v < G.n)
     (hu : u ∈ G.nbrs v) : Before (chans tr) (Chan.c t v u) (Chan.q t v) :=
@@ -306,7 +306,7 @@ theorem send_before_ack (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (h
 
 /-- **Receive-phase completion.** Vertex `v` acknowledges round `t` only after it has received
 all its round-`t` messages. -/
-theorem recv_before_ack (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem recv_before_ack (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) {t v u : Nat} (ht : 1 ≤ t) (htL : t ≤ L) (hv : v < G.n)
     (hu : u ∈ G.nbrs v) : Before (chans tr) (Chan.d t u v) (Chan.q t v) :=
@@ -372,7 +372,7 @@ theorem netIns_length (G : Graph XV XE) (L : Nat) :
 
 /-- **Communication count.** Every complete run performs exactly
 `2·L·|E⃗| + L·n + (L-1)·n` rendezvous. -/
-theorem trace_length (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem trace_length (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {tr : List (Chan × Val H Msg)} {fin : List (Proc H Msg)} (hr : Run (network G M L) tr fin)
     (hT : Terminal fin) :
     tr.length = 2 * (L * G.edges.length) + L * G.n + (L - 1) * G.n := by

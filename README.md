@@ -72,7 +72,7 @@ lake build
 
 | File (`lean/Mpnn/`) | Content |
 | --- | --- |
-| `Semantics` | graphs, the sender-state MPNN, the reference states `hid` |
+| `Semantics` | graphs and their well-formedness predicates, the sender-state MPNN, the reference states `hid` |
 | `Process` | channels, processes, the translation `network`, an executable scheduler |
 | `Step` | the step relation over all schedules |
 | `Chans`, `Matched` | each channel has at most one sender and one receiver, and every send has a receiver |
@@ -84,27 +84,33 @@ lake build
 | `Forms` | the syntactic form of vertex processes at round boundaries |
 | `Lts` | labelled transition system; its internal transitions coincide with steps; observable output |
 | `Locality` | radius-`L` locality of the MPNN states (`hid_local`) |
+| `Deep` | the paper's calculus with its syntax (expressions, `let`, definitions, restriction), its transition system, and a bisimulation with the processes above |
+| `DeepNet` | the translation as a term of that calculus; termination and observable output for the term |
+| `Wl` | locality up to renaming, the 1-WL upper bound |
 | `Example` | a three-vertex example checked by computation |
 
 The headline theorems are `network_terminates`, `network_deadlock_free`,
 `network_correct`, `trace_perm`, `trace_values`, `round_order`, `trace_length`,
-`network_boundary_syntactic` and `network_yields`.
+`network_boundary_syntactic` and `network_yields`, and, for the network as a
+term of the paper's calculus, `dnet_den`, `dnet_terminates` and `dnet_yields`.
 
 ### What is not mechanised
 
-- The mechanised semantics covers the fragment the translation uses (prefix,
-  parallel composition, global restriction), both as a step relation on
-  configurations and as a labelled transition system, which are proved to
-  agree. The expression syntax, `let` and process definitions of the
-  paper's calculus are not formalised: in Lean, values
-  and continuations are computed by Lean functions.
+- The protocol theorems (deadlock-freedom as a shape of terminal
+  configurations, traces, round boundaries) are proved for configurations,
+  where values and continuations are computed by Lean functions. The network
+  term of the paper's calculus is proved strongly bisimilar to that process
+  (`den_fwd`, `den_bwd`, `dnet_den`), and termination and the observable
+  output are also proved directly for the term. The other theorems are not
+  restated for terms.
 - Multisets are not used. Aggregation is a function on lists, applied to the
   received messages in neighbour-list order; `hid_perm` and
   `network_yields_enum` show that for permutation-invariant aggregation the
   result does not depend on that order.
-- The 1-WL theorem is cited from the literature and not mechanised. Locality
-  is mechanised for graphs with the same vertex names; its corollary for
-  isomorphic neighbourhoods is not.
+- Of the 1-WL theorem, the upper bound is mechanised (`wl_hid`, `wl_graph`);
+  the converse for injective functions is cited from the literature.
+- Bound variables are concrete names without renaming; only closed values are
+  substituted, so no capture can occur.
 
 ## The reading notes
 

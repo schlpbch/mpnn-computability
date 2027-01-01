@@ -2,7 +2,7 @@ import Mpnn.Rank
 /-!
 # Progress: a stuck reachable configuration has no internal communication left
 
-Main results (for `G.Wfp`, `1 ≤ L`):
+Main results (for `G.WfNonempty`, `1 ≤ L`):
 * `Prog`: invariant of reachable configurations (uniform, no duplicate pending channels,
   rank-ordered program order, every pending send/receive has a partner somewhere, no
   receive on `o`);
@@ -29,7 +29,7 @@ def Proc.Reg : (Proc H Msg) → Prop
 theorem reg_sendAll (G : Graph XV XE) (M : Model XV XE H Msg A) (t v : Nat) (h : H) :
     ∀ (ns : List Nat) (K : (Proc H Msg)), K.Reg → (sendAll G M t v h ns K).Reg
   | [], K, hK => by simpa [sendAll] using hK
-  | u :: us, K, hK => by simp [sendAll, Proc.Reg, Chan.o, reg_sendAll G M t v h us K hK]
+  | u :: us, K, hK => by simp [sendAll, Proc.Reg, reg_sendAll G M t v h us K hK]
 
 theorem reg_recvAll (t v : Nat) :
     ∀ (ns : List Nat) (acc : List Msg) (K : List Msg → (Proc H Msg)), (∀ a, (K a).Reg) →
@@ -404,7 +404,7 @@ theorem progress {G : Graph XV XE} {N : Nat} {cs : List (Proc H Msg)} (hP : Prog
 
 /-! ### The generated network -/
 
-theorem network_prog (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
+theorem network_prog (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L) :
     Prog G G.n (network G M L) := by
   refine ⟨network_good G M L hG.toWf, ?_, ?_, ?_⟩
   · intro p hp
@@ -441,7 +441,7 @@ theorem network_prog (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG :
 /-- **Deadlock-freedom.** A reachable configuration of the generated network with no
 enabled step has no internal communication left: only final outputs on the free
 channels `o v` remain pending. -/
-theorem network_deadlock_free (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem network_deadlock_free (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {cs : List (Proc H Msg)} (hs : Steps (network G M L) cs) (ht : Terminal cs) :
     (∀ p ∈ cs, p.seq = []) ∧ cs.flatMap Proc.ins = [] ∧
       ∀ ch ∈ cs.flatMap Proc.outs, ∃ w, ch = Chan.o w := by

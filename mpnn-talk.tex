@@ -434,7 +434,7 @@
           intermediate boundaries
         \item Labelled transition system and observable output
           (\texttt{network\_yields})
-        \item Locality (\texttt{hid\_local}) and its transfer to the network
+        \item Locality and the 1-WL upper bound (\texttt{hid\_local}, \texttt{wl\_hid})
       \end{itemize}
     \end{column}
     \begin{column}{0.48\textwidth}
@@ -444,14 +444,14 @@
         \item No full abstraction or bisimulation-preservation result
         \item Reliable rendezvous; no loss, failure, or asynchronous channels
         \item Centralised barrier, not a distributed synchroniser
-        \item One finite term per input graph; generation not formalised
+        \item One finite term per input graph, not one for all graphs
         \item Sender-state messages only; no readout, no training
         \item No computability classification is derived
       \end{itemize}
     \end{column}
   \end{columns}
   \vspace{0.25cm}
-  {\footnotesize\muted{Expression syntax, \textbf{let}, process definitions, and structural congruence are evaluated by Lean functions, not embedded. Source: \texttt{github.com/schlpbch/mpnn-computability}, tag \texttt{paper-v2}.}}
+  {\footnotesize\muted{The calculus is mechanised with its syntax (expressions, \textbf{let}, definitions, restriction); the network term is proved bisimilar to the process the protocol theorems are about. Source: \texttt{github.com/schlpbch/mpnn-computability}, tag \texttt{paper-v2}.}}
 \end{frame}
 
 

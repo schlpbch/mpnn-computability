@@ -54,7 +54,7 @@ theorem snd_recvAll (val : Chan → Val H Msg) (t v : Nat) :
 theorem filterMap_msg {α : Type} (f : α → Msg) :
     ∀ l : List α, l.filterMap (fun u => (Val.msg (f u) : Val H Msg).getMsg) = l.map f
   | [] => rfl
-  | x :: xs => by simp [List.filterMap_cons, Val.getMsg, filterMap_msg f xs]
+  | x :: xs => by simp [Val.getMsg]
 
 theorem snd_vert (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) :
     ∀ k s v, s + k = L → (vert G M k (s + 1) v (hid G M s v)).Snd (valOf G M L)
@@ -186,7 +186,7 @@ theorem steps_o_mem {G : Graph XV XE} {N : Nat} {cs cs' : List (Proc H Msg)} (hs
 /-- **Value correctness and determinism of the result.** In every terminal configuration
 reachable from the generated network (equivalently: at the end of every schedule),
 the pending components are exactly one output `o_v⟨h_v^{(L)}⟩` per vertex. -/
-theorem network_correct (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem network_correct (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {cs : List (Proc H Msg)} (hs : Steps (network G M L) cs) (ht : Terminal cs) :
     (∀ p ∈ cs, p = Proc.nil ∨
       ∃ w, w < G.n ∧ p = Proc.out (Chan.o w) (.st (hid G M L w)) Proc.nil) ∧
@@ -238,7 +238,7 @@ theorem network_correct (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (h
       have : w = v := by
         rcases hvp with h | h
         · exact (Chan.o.inj h).symm
-        · simp [Proc.outs] at h
+        · simp at h
       subst this
       exact hp
 

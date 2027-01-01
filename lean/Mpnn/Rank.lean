@@ -12,10 +12,6 @@ namespace Mpnn
 
 variable {XV XE H Msg A : Type}
 
-/-- Simple graph with a non-empty vertex set. Neighbour lists may be in any order. -/
-structure Graph.Wfp (G : Graph XV XE) : Prop extends G.Wf where
-  pos    : 0 < G.n
-
 /-- Position of `u` in the list `l` (`l.length` if absent). -/
 def lpos : List Nat → Nat → Nat
   | [],      _ => 0
@@ -185,7 +181,7 @@ theorem ctrl_seq (G : Graph XV XE) : ∀ r t, (ctrl (H := H) (Msg := Msg) G r t)
     rw [ackAll_seq]
     by_cases hr : r = 0
     · simp [hr, ctrlSeq, Proc.seq]
-    · simp [hr, ctrlSeq, parAll_seq, Proc.seq, Chan.internal, List.flatMap_map, Function.comp_def,
+    · simp [hr, ctrlSeq, parAll_seq, Proc.seq, Chan.internal, List.flatMap_map, 
         flatMap_singleton', ctrl_seq G r (t + 1)]
 
 /-! ### Rank facts for the closed forms -/
@@ -255,7 +251,7 @@ theorem vertSeq_pw (G : Graph XV XE) (v N : Nat) (hv : v < N) (hs : (G.nbrs v).N
           rcases hb' with rfl | hb'
           · exact rl_of_tk (by simp [Chan.tk]) hv
           · have := vertSeq_tk G v k (t + 1) b hb'
-            exact rl_of_tk (by simp only [tk_c, tk_d, tk_q, tk_g]; omega) hv
+            exact rl_of_tk (by simp only [tk_q]; omega) hv
       · by_cases hk : k = 0
         · simp [hk]
         · simp only [hk, ite_false]
@@ -263,7 +259,7 @@ theorem vertSeq_pw (G : Graph XV XE) (v N : Nat) (hv : v < N) (hs : (G.nbrs v).N
           refine ⟨?_, ih⟩
           intro b hb'
           have := vertSeq_tk G v k (t + 1) b hb'
-          exact rl_of_tk (by simp only [tk_c, tk_d, tk_q, tk_g]; omega) hv
+          exact rl_of_tk (by simp only [tk_g]; omega) hv
     rw [List.pairwise_append]
     refine ⟨hA, ?_, ?_⟩
     · rw [List.pairwise_append]
@@ -271,7 +267,7 @@ theorem vertSeq_pw (G : Graph XV XE) (v N : Nat) (hv : v < N) (hs : (G.nbrs v).N
       intro a ha b hb'
       obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ha
       have := qrest_tk G v k t b hb'
-      exact rl_of_tk (by simp only [tk_c, tk_d, tk_q, tk_g]; omega) (Nat.lt_of_lt_of_le (lpos_lt hu) hb)
+      exact rl_of_tk (by simp only [tk_d]; omega) (Nat.lt_of_lt_of_le (lpos_lt hu) hb)
     · intro a ha b hb'
       obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ha
       have hu' := Nat.lt_of_lt_of_le (lpos_lt hu) hb
@@ -279,7 +275,7 @@ theorem vertSeq_pw (G : Graph XV XE) (v N : Nat) (hv : v < N) (hs : (G.nbrs v).N
       · obtain ⟨u', _, rfl⟩ := List.mem_map.mp hb'
         exact rl_of_tk (by simp [Chan.tk]) hu'
       · have := qrest_tk G v k t b hb'
-        exact rl_of_tk (by simp only [tk_c, tk_d, tk_q, tk_g]; omega) hu'
+        exact rl_of_tk (by simp only [tk_c]; omega) hu'
 
 theorem ctrlSeq_pw (G : Graph XV XE) : ∀ r t, (ctrlSeq G r t).Pairwise (RL G G.n)
   | 0, t => by simp [ctrlSeq]
@@ -301,7 +297,7 @@ theorem ctrlSeq_pw (G : Graph XV XE) : ∀ r t, (ctrlSeq G r t).Pairwise (RL G G
         · intro a ha b hb
           obtain ⟨v, hv', rfl⟩ := List.mem_map.mp ha
           have := ctrlSeq_tk G r (t + 1) b hb
-          exact rl_of_tk (by simp only [tk_c, tk_d, tk_q, tk_g]; omega) (hv v hv')
+          exact rl_of_tk (by simp only [tk_g]; omega) (hv v hv')
     · intro a ha b hb
       obtain ⟨v, hv', rfl⟩ := List.mem_map.mp ha
       by_cases hr : r = 0
@@ -311,6 +307,6 @@ theorem ctrlSeq_pw (G : Graph XV XE) : ∀ r t, (ctrlSeq G r t).Pairwise (RL G G
         · obtain ⟨v', _, rfl⟩ := List.mem_map.mp hb
           exact rl_of_tk (by simp [Chan.tk]) (hv v hv')
         · have := ctrlSeq_tk G r (t + 1) b hb
-          exact rl_of_tk (by simp only [tk_c, tk_d, tk_q, tk_g]; omega) (hv v hv')
+          exact rl_of_tk (by simp only [tk_q]; omega) (hv v hv')
 
 end Mpnn

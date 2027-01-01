@@ -444,7 +444,7 @@ theorem flat_ctrl (G : Graph XV XE) (hn : 0 < G.n) (r t : Nat) :
   rw [hx]
   rfl
 
-theorem netProc_flat (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
+theorem netProc_flat (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L) :
     flat (netProc G M L) = network G M L := by
   unfold netProc
   rw [flat_parAll]
@@ -458,7 +458,7 @@ theorem netProc_flat (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG :
   · exact flat_ctrl G hG.pos k 1
 
 /-- No infinite sequence of internal transitions (termination, in the transition system). -/
-theorem network_lts_terminates (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L) :
+theorem network_lts_terminates (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L) :
     ¬ ∃ f : Nat → (Proc H Msg), f 0 = netProc G M L ∧ ∀ n, Trans (f n) .tau (f (n + 1)) := by
   rintro ⟨f, h0, h⟩
   refine network_terminates G M L ⟨fun n => flat (f n), ?_, fun n => tau_step (h n) rfl⟩
@@ -467,7 +467,7 @@ theorem network_lts_terminates (G : Graph XV XE) (M : Model XV XE H Msg A) (L : 
 
 /-- Corollary `cor:obs`: every stable process reachable from the network by internal
 transitions offers, through the restriction, exactly the outputs `(o_w, h_w^{(L)})`. -/
-theorem network_yields (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp) (hL : 1 ≤ L)
+theorem network_yields (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty) (hL : 1 ≤ L)
     {p : (Proc H Msg)} (hs : Taus (netProc G M L) p) (hst : Stable p) (ch : Chan) (v : Val H Msg) :
     (∃ p', RTrans p (.out ch v) p') ↔ ∃ w, w < G.n ∧ ch = Chan.o w ∧ v = .st (hid G M L w) := by
   have hsteps : Steps (network G M L) (flat p) := by
@@ -487,7 +487,7 @@ theorem network_yields (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG
 
 /-- Without the restriction a stable reachable process offers the same outputs:
 no internal output is pending. -/
-theorem network_yields_unrestricted (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.Wfp)
+theorem network_yields_unrestricted (G : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat) (hG : G.WfNonempty)
     (hL : 1 ≤ L) {p : (Proc H Msg)} (hs : Taus (netProc G M L) p) (hst : Stable p)
     (ch : Chan) (v : Val H Msg) :
     (∃ p', Trans p (.out ch v) p') ↔ ∃ w, w < G.n ∧ ch = Chan.o w ∧ v = .st (hid G M L w) := by
@@ -512,7 +512,7 @@ if aggregation is permutation-invariant and `G'` presents the same attributed gr
 `G` with the neighbour lists permuted, the network generated from `G'` yields the MPNN
 states of `G`. -/
 theorem network_yields_enum (G G' : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat)
-    (hG' : G'.Wfp) (hL : 1 ≤ L) (hM : M.PermInv) (hn' : G.n = G'.n)
+    (hG' : G'.WfNonempty) (hL : 1 ≤ L) (hM : M.PermInv) (hn' : G.n = G'.n)
     (hn : ∀ v, (G.nbrs v).Perm (G'.nbrs v)) (hv : G.vattr = G'.vattr)
     (he : G.eattr = G'.eattr)
     {p : (Proc H Msg)} (hs : Taus (netProc G' M L) p) (hst : Stable p) (ch : Chan)
@@ -524,7 +524,7 @@ theorem network_yields_enum (G G' : Graph XV XE) (M : Model XV XE H Msg A) (L : 
 /-- Locality transfers to the encoding: the value the network of `G` offers on `o_v`
 is determined by the radius-`L` neighbourhood of `v`. -/
 theorem network_yields_local (G G' : Graph XV XE) (M : Model XV XE H Msg A) (L : Nat)
-    (hG : G.Wfp) (hL : 1 ≤ L) {v : Nat} (hloc : LocalEq G G' L v)
+    (hG : G.WfNonempty) (hL : 1 ≤ L) {v : Nat} (hloc : LocalEq G G' L v)
     {p : (Proc H Msg)} (hs : Taus (netProc G M L) p) (hst : Stable p)
     {x : Val H Msg} (hx : ∃ p', RTrans p (.out (Chan.o v) x) p') :
     x = .st (hid G' M L v) := by
